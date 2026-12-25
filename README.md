@@ -258,7 +258,6 @@ CI includes Python 3.11/3.12/3.13 tests, Ruff checks, browser checks, and Docker
 | `tests/` | Rule boundaries, API behavior, ingestion, persistence, and report tests |
 | `scripts/` | Real-browser verification and release helpers |
 | `.github/workflows/ci.yml` | Python, browser, and container checks |
-| `demo/` | Standalone Canvas animation demo; the dashboard does not use it |
 | `docs/` | Interface notes, API, detection design, verification, screenshots |
 | `portfolio/` | Ready-to-embed project metadata and image assets |
 | `LINKEDIN_POST.md` | English and Arabic announcement drafts |
