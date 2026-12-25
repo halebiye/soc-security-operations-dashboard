@@ -32,9 +32,9 @@ The synthetic watchlist rule intentionally has no behavior-specific ATT&CK mappi
 
 ## Where the mapping appears
 
-- Detection Rule Library
-- Alert Investigation page
-- Alert Queue compact metadata
+- Detection rules page
+- Case page
+- ATT&CK column in the alert tables
 - `/api/meta` rule catalog
 - `/api/alerts` and `/api/alerts/{id}`
 - HTML, JSON, and Markdown investigation reports

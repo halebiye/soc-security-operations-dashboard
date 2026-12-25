@@ -6,14 +6,13 @@ Python · FastAPI · SQLite · JavaScript · Chart.js · Pytest · Docker
 
 > **v1.2 MITRE ATT&CK integration** — detection rules and alerts now carry explicit ATT&CK technique context, distinguish direct mappings from contextual mappings, and include the mapping in analyst views and exported reports. The underlying detection thresholds and database schema remain unchanged.
 >
-> **v1.1 Premium UI refresh** — calmer dark theme, softer contrast, improved spacing, refined cards/tables/forms, cleaner mobile behavior, and a more polished analyst workspace.
-
+> **Console interface**: dense dark layout, an event timeline with clickable alert markers, a scrolling alert queue, and an evidence timeline on every case with more than one moment of activity. Color is used only for severity, status, and login result. See [interface notes](docs/UI.md).
 
 ![SOC dashboard](docs/screenshots/dashboard-desktop.png)
 
 ## Overview
 
-SOC Security Operations Dashboard turns synthetic authentication logs into explainable security alerts. The Sentinel interface lets an analyst inspect the original evidence, record an investigation, change case status, and export a complete handover report.
+SOC Security Operations Dashboard turns synthetic authentication logs into explainable security alerts. The interface lets an analyst inspect the original evidence, record an investigation, change case status, and export a complete handover report.
 
 This is a practical beginner-to-intermediate SOC portfolio project. It demonstrates the workflow from normalized telemetry to an analyst decision. It is a local learning application, with bounded datasets and transparent rules; it is not an enterprise SIEM or a production monitoring service.
 
@@ -55,8 +54,11 @@ Events, detection results, and import metadata commit together. A failure rolls 
 - Synthetic CSV and JSON ingestion with actionable validation errors.
 - Stable event IDs, content fingerprints, duplicate skipping, and conflicting-ID rejection.
 - Seven rules with severity, explanation, matched evidence, recommendations, and configuration provenance.
-- Dashboard cards: total events, alerts, critical alerts, failed logins, unique sources.
-- Five charts: event timeline, severity, source IPs, success/failure, targeted accounts.
+- Overview cards: critical, high, and open alerts, failed logins, total events, source IPs.
+- Event timeline: successful and failed logins in 15-minute buckets (wider for longer datasets), with one marker per open alert. Close alerts share a numbered marker.
+- Alert queue below the timeline: pointing at a marker highlights its rows; clicking opens the case.
+- Top five lists: rules by alerts, source IPs by events, accounts by failed logins.
+- Evidence timeline on the case page: failed and successful logins in time order, linked to the evidence table.
 - Direct investigation URLs, original normalized evidence, configuration snapshots, and case history.
 - **New → Investigating → Closed** workflow, with manual reopening and append-only notes.
 - Optimistic revisions: stale changes return HTTP 409 instead of overwriting another tab's work.
@@ -108,13 +110,13 @@ The screenshots are captured from the running application with synthetic data.
 | View | Screenshot |
 | --- | --- |
 | Desktop overview | [Dashboard](docs/screenshots/dashboard-desktop.png) |
-| Filtered queue | [Alert queue](docs/screenshots/alert-queue.png) |
-| Evidence and analyst workflow | [Investigation](docs/screenshots/alert-investigation.png) |
-| Normalized records | [Event explorer](docs/screenshots/event-explorer.png) |
-| Explainable conditions | [Rule library](docs/screenshots/detection-rules.png) |
+| Filtered alerts | [Alerts](docs/screenshots/alert-queue.png) |
+| Evidence and analyst workflow | [Case page](docs/screenshots/alert-investigation.png) |
+| Normalized records | [Events](docs/screenshots/event-explorer.png) |
+| Explainable conditions | [Detection rules](docs/screenshots/detection-rules.png) |
 | Report formats | [Reports](docs/screenshots/reports.png) |
 | Responsive overview | [Mobile dashboard](docs/screenshots/dashboard-mobile.png) |
-| Responsive case | [Mobile investigation](docs/screenshots/investigation-mobile.png) |
+| Responsive case | [Mobile case page](docs/screenshots/investigation-mobile.png) |
 
 ![Alert investigation](docs/screenshots/alert-investigation.png)
 
@@ -150,13 +152,13 @@ The application also supports an empty start: skip `seed`, open **Import logs**,
 ## Usage
 
 1. Load the sample dataset. The defaults produce **553 events, 18 alerts, 2 critical alerts, 94 failures, and 38 sources**.
-2. Open **Alert queue**, filter to Critical, and investigate a success-after-failures case.
+2. Open **Alerts**, filter to Critical, and investigate a success-after-failures case.
 3. Read the failures and subsequent success in time order. Validate whether this is expected behavior before declaring compromise.
 4. Set the status to Investigating and append a note with facts, uncertainty, and the next step.
-5. Export the filtered queue from Reports. The output includes all matched evidence and your journal.
+5. Export the filtered alerts from Reports. The output includes all matched evidence and your journal.
 6. Close only after documenting the outcome. Reopen manually if new evidence needs attention.
 
-Use Event explorer for the underlying telemetry and Detection rules for exact parameters and common false positives. All display times are UTC; alert date inputs use your browser's local timezone and are converted to UTC.
+Use Events for the underlying telemetry and Detection rules for exact parameters and common false positives. All display times are UTC; alert date inputs use your browser's local timezone and are converted to UTC.
 
 ### Import contract
 
@@ -222,7 +224,7 @@ docker compose down
 
 The named `soc-data` volume retains events and case notes after a container restart. The container runs as UID 10001, exposes a health check, and Compose publishes only to loopback. `docker compose down -v` deletes the lab volume: use it only when you intend to discard the saved cases.
 
-A Docker daemon was not available in the build workspace, so a local container build/run is **not claimed**. The supplied CI container job builds the image, imports the demo, checks the non-root user, restarts the container, and verifies persistence when run on GitHub.
+No Docker daemon was available locally, so a local container run is **not claimed**. The CI container job builds the image, imports the demo, checks the non-root user, restarts the container, and verifies persistence; it has passed on GitHub Actions.
 
 ## Tests
 
@@ -242,9 +244,9 @@ npm test
 npm run screenshots
 ```
 
-The browser script starts its own loopback server and temporary database; it does not modify your working dataset. Browser tests cover ingestion, charts, filtering, notes, stale updates, pagination, exports, mobile layouts, and a real server restart. On Linux, Playwright may require `npx playwright install --with-deps chromium`.
+The browser script starts its own loopback server and temporary database; it does not modify your working dataset. Browser tests cover ingestion, both timelines, keyboard use, filtering, notes, stale updates, pagination, exports, mobile layouts, and a real server restart. On Linux, Playwright may require `npx playwright install --with-deps chromium`.
 
-CI includes Python 3.11/3.12/3.13 tests, Ruff checks, browser checks, and Docker smoke checks. CI execution is pending until this repository is pushed. See [the recorded local verification](docs/VERIFICATION.md) for the actual results and environment.
+CI includes Python 3.11/3.12/3.13 tests, Ruff checks, browser checks, and Docker smoke checks. The last recorded local run passed **108 Pytest tests and 46 browser checks**. See [the recorded verification](docs/VERIFICATION.md) for the environment, the GitHub Actions results, and a known runner problem.
 
 ## Project structure
 
@@ -256,7 +258,8 @@ CI includes Python 3.11/3.12/3.13 tests, Ruff checks, browser checks, and Docker
 | `tests/` | Rule boundaries, API behavior, ingestion, persistence, and report tests |
 | `scripts/` | Real-browser verification and release helpers |
 | `.github/workflows/ci.yml` | Python, browser, and container checks |
-| `docs/` | Architecture, API, detection design, verification, screenshots |
+| `demo/` | Standalone Canvas animation demo; the dashboard does not use it |
+| `docs/` | Interface notes, API, detection design, verification, screenshots |
 | `portfolio/` | Ready-to-embed project metadata and image assets |
 | `LINKEDIN_POST.md` | English and Arabic announcement drafts |
 | `CV_PROJECT_ENTRY.md` | Concise CV entries |

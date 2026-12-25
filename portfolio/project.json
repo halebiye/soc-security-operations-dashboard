@@ -17,7 +17,7 @@
   "features": [
     "Validated synthetic CSV/JSON ingestion",
     "Seven explainable detection rules",
-    "Five dashboard charts",
+    "Event timeline with alert markers",
     "Evidence review and analyst notes",
     "Versioned case workflow",
     "HTML/JSON/Markdown reports"
@@ -26,11 +26,10 @@
     "sample_events": 553,
     "sample_alerts": 18,
     "critical_alerts": 2,
-    "pytest_tests_passed": 103,
-    "browser_checks_passed": 25
+    "pytest_tests_passed": 108,
+    "browser_checks_passed": 46
   },
-  "repository_url": null,
-  "planned_repository_url": "https://github.com/halebiye/soc-security-operations-dashboard",
+  "repository_url": "https://github.com/halebiye/soc-security-operations-dashboard",
   "live_demo_url": null,
   "author_github": "https://github.com/halebiye",
   "safety": "Synthetic data only; loopback local lab; no offensive or automated response features.",
@@ -40,5 +39,5 @@
     "investigation": "docs/screenshots/alert-investigation.png",
     "mobile": "docs/screenshots/dashboard-mobile.png"
   },
-  "container_validation": "Not run locally: Docker daemon unavailable. CI smoke job is provided."
+  "container_validation": "Not run locally: Docker daemon unavailable. The CI container job has passed on GitHub Actions."
 }

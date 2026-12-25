@@ -27,7 +27,7 @@ Alerts and reports accept `severity`, `status`, `source_ip`, `username`, `rule_i
 
 Dates need a timezone or `Z`, have inclusive endpoints, and match `last_seen` evidence time. Alert pagination accepts `limit=1..100` and `offset>=0`. The queue sorts severity first, then last evidence descending. Reports use the same filters and export **all** matching rows regardless of pagination.
 
-Events accept `q` over IP/account/host/service/event ID, `event_type` (`authentication_success` or `authentication_failure`), and the same pagination bounds. The event explorer sorts latest event time first.
+Events accept `q` over IP/account/host/service/event ID, `event_type` (`authentication_success` or `authentication_failure`), and the same pagination bounds. The Events page sorts latest event time first.
 
 ```bash
 curl 'http://127.0.0.1:8000/api/alerts?severity=critical&status=New'

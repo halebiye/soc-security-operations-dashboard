@@ -1,21 +1,21 @@
 {
   "status": "passed",
-  "python": "3.12.14",
+  "python": "3.13.18",
   "platform": "Linux",
   "pytest": {
-    "passed": 103,
+    "passed": 108,
     "failures": 0,
     "errors": 0,
-    "seconds": 2.34
+    "seconds": 3.35
   },
   "coverage": {
-    "covered_lines": 649,
-    "valid_lines": 657,
-    "percent": 98.78,
+    "covered_lines": 656,
+    "valid_lines": 665,
+    "percent": 98.65,
     "cli_excluded": true
   },
-  "browser_checks": 25,
-  "browser": "134.0.6998.35",
-  "docker": "not run: no Docker CLI/daemon available",
-  "github_actions": "configured; not executed remotely"
+  "browser_checks": 46,
+  "browser": "159.0.8154.112",
+  "docker": "not run locally: no Docker daemon; CI container job passed at 052ccca",
+  "github_actions": "at 052ccca: python 3.11/3.12/3.13 and container passed; browser job failed while installing Playwright 1.51.1 on Ubuntu 26.04"
 }

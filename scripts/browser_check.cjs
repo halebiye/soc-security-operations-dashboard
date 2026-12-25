@@ -44,7 +44,7 @@ async function main() {
   fs.mkdirSync(resultDirectory,{recursive:true});
   await start();
   browser = await chromium.launch({headless:true,...(process.env.SOC_CHROMIUM_PATH ? {executablePath:process.env.SOC_CHROMIUM_PATH} : {})});
-  const context = await browser.newContext({viewport:{width:1480,height:1080},timezoneId:'Europe/Istanbul',reducedMotion:'reduce'});
+  const context = await browser.newContext({viewport:{width:1480,height:1080},timezoneId:'Europe/Istanbul',reducedMotion:'reduce',deviceScaleFactor:capture ? 2 : 1});
   const page = await context.newPage();
   page.on('pageerror',error=>browserErrors.push(error.message));
   page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text());});

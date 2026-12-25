@@ -16,7 +16,7 @@ It includes:
 - Filtered HTML, JSON, and Markdown investigation reports.
 - Automated rule/API tests, real-browser checks, Docker configuration, and GitHub Actions.
 
-The included synthetic dataset contains 553 events and produces 18 alerts, including two critical detections. The local verification passed 103 Pytest tests and 25 browser checks.
+The included synthetic dataset contains 553 events and produces 18 alerts, including two critical detections. The local verification passed 108 Pytest tests and 46 browser checks.
 
 The lesson I want to demonstrate: a detection is a hypothesis. Its value comes from the evidence, context, and analyst decision—not just a severity badge.
 
@@ -39,7 +39,7 @@ Repository: **[add the published GitHub URL]**
 - لوحة SOC، أدلة كل تنبيه، ملاحظات المحلل، وحالات New / Investigating / Closed.
 - تقارير HTML وJSON وMarkdown واختبارات آلية وفحص فعلي للواجهة.
 
-بيانات التدريب صناعية بالكامل: 553 حدثًا تنتج 18 تنبيهًا، منها تنبيهان Critical. نجح التحقق المحلي في 103 اختبارات Pytest و25 فحصًا بالمتصفح.
+بيانات التدريب صناعية بالكامل: 553 حدثًا تنتج 18 تنبيهًا، منها تنبيهان Critical. نجح التحقق المحلي في 108 اختبارات Pytest و46 فحصًا بالمتصفح.
 
 الفكرة التي أركز عليها: التنبيه يحتاج تحقيقًا وسياقًا، ولا يعني وحده أن اختراقًا حصل.
 

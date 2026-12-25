@@ -30,10 +30,10 @@ Copy the chosen PNG into your website's public assets directory, then use an ord
 ```html
 <img src="/assets/soc-dashboard.png"
      alt="SOC dashboard showing synthetic authentication telemetry and prioritized alerts"
-     loading="lazy" width="1480" height="1536"
+     loading="lazy" width="1480" height="1080"
      style="width:100%;height:auto;border-radius:12px">
 ```
 
 For a cropped card, use your website's CSS with `object-fit:cover` and `object-position:top`; keep the full screenshot in the gallery so users can inspect it.
 
-`repository_url` and `live_demo_url` are null because publication has not occurred. The planned repository URL is explicitly labeled. Fill the actual URL after publishing. Do not label this as an operational SOC or a publicly deployed service.
+`live_demo_url` is null because there is no public deployment. Do not label this as an operational SOC or a publicly deployed service.
