@@ -62,6 +62,11 @@ async function main() {
   check('Five rendered Chart.js charts',await page.locator('canvas').count() === 5);
   check('Correct critical count',await page.locator('[data-stat="Critical alerts"]').textContent() === '2');
   check('Charts contain real telemetry',await page.evaluate(()=>Chart.getChart('timeline-chart').data.datasets.reduce((sum,set)=>sum+set.data.reduce((a,b)=>a+b,0),0)) === 553);
+  check('Overview leads with critical alerts',await page.locator('[data-stat]').first().getAttribute('data-stat') === 'Critical alerts');
+  check('Priority queue is fully visible before the charts',await page.evaluate(()=>{
+    const queue = document.querySelector('.priority-queue').getBoundingClientRect();
+    return queue.bottom <= innerHeight && queue.bottom <= document.getElementById('timeline-chart').getBoundingClientRect().top;
+  }));
   check('Charts use the shared CSS severity and outcome colors',await page.evaluate(()=>{
     const css = name=>getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
     const same = (actual,names)=>names.every((name,i)=>/^#[0-9a-f]{6}$/i.test(css(name)) && actual[i] === css(name));
