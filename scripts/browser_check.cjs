@@ -59,6 +59,7 @@ async function main() {
   await page.getByRole('button',{name:'Load 553 synthetic events',exact:true}).click();
   await page.locator('[data-stat="Total events"]').filter({hasText:'553'}).waitFor();
   check('Demo ingestion through the actual UI',await page.locator('[data-stat="Total events"]').textContent() === '553');
+  check('Menu button is hidden on desktop',await page.locator('#mobile-nav').isHidden());
   check('Correct critical count',await page.locator('[data-stat="Critical alerts"]').textContent() === '2');
   check('Charts contain real telemetry',await page.evaluate(()=>Chart.getChart('timeline-chart').data.datasets.reduce((sum,set)=>sum+set.data.reduce((a,b)=>a+b,0),0)) === 553);
   check('Overview leads with critical alerts',await page.locator('[data-stat]').first().getAttribute('data-stat') === 'Critical alerts');
@@ -109,8 +110,8 @@ async function main() {
   await page.getByText('2 matching alerts').waitFor();
   check('Severity filter narrows the queue',await page.locator('tbody tr').count() === 2);
   await screenshot(page,'alert-queue.png');
-  await page.locator('a.detection-link').first().click(); await waitForView(page,'detail');
-  check('Investigation exposes full evidence',await page.locator('.evidence-table tbody tr').count() === 6);
+  await page.locator('td a.link').first().click(); await waitForView(page,'detail');
+  check('Investigation exposes full evidence',await page.locator('.evidence tbody tr').count() === 6);
   await page.locator('#case-status').selectOption('Investigating');
   const note = 'Synthetic triage: reviewed the five failures and subsequent success. MFA and session ownership need validation; no compromise conclusion yet.';
   await page.locator('#case-note').fill(note);
@@ -186,12 +187,22 @@ async function main() {
   check('Mobile navigation opens',await page.locator('#sidebar').evaluate(element=>element.classList.contains('open')));
   await page.locator('nav a[data-view="alerts"]').click(); await waitForView(page,'alerts');
   check('Mobile alert filters fit the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
-  await page.locator('a.detection-link').first().click(); await waitForView(page,'detail');
+  check('Mobile filter buttons come after every field',await page.evaluate(()=>
+    document.querySelector('#alert-filters .filter-actions').offsetTop > Math.max(...[...document.querySelectorAll('#alert-filters .field')].map(field=>field.offsetTop))));
+  for (const view of ['events','rules','reports','alerts']) {
+    await page.evaluate(name=>{location.hash = name;},view); await waitForView(page,view);
+    check(`Mobile ${view} page fits the viewport`,await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  }
+  await page.locator('td a.link').first().click(); await waitForView(page,'detail');
   await screenshot(page,'investigation-mobile.png');
   check('Mobile investigation fits the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await stop(); await start();
   await page.reload(); await waitForView(page,'detail');
   check('Case notes survive a real server restart',await page.locator('.activity-list').getByText(note,{exact:true}).isVisible());
+  // A missing alert is not a connection problem. The expected 404 is removed from the error list.
+  await page.goto(`${base}/alerts/99999`); await page.getByRole('heading',{name:'Alert not found'}).waitFor();
+  check('A missing alert is explained without a false connection error',await page.locator('#connection-label').textContent() === 'SQLite connected');
+  browserErrors = browserErrors.filter(message=>!message.includes('status of 404'));
   check('No unexpected browser errors',browserErrors.length === 0);
   check('No failed browser requests',requestFailures.length === 0);
   const result = {status:'passed',checked_at:new Date().toISOString(),checks:checks.length,details:checks,browser:browser.version(),screenshots:capture,unexpected_errors:browserErrors,failed_requests:requestFailures};

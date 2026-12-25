@@ -1,47 +1,21 @@
 'use strict';
 
 // Same-origin UI. Untrusted event fields and notes are always escaped or assigned as text.
-const paths = {
-  overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  shield: 'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3z M12 8v5 M12 16h.01',
-  events: 'M4 5h16 M4 10h16 M4 15h10 M4 20h10 M18 15v6 M15 18h6',
-  rules: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
-  report: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
-  upload: 'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5',
-  download: 'M12 3v13 M7 11l5 5 5-5 M4 17v4h16v-4',
-  code: 'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18',
-  refresh: 'M20 7a9 9 0 10 1 10 M20 3v6h-6',
-  close: 'M6 6l12 12 M6 18L18 6',
-  arrow: 'M4 12h16 M15 7l5 5-5 5',
-  back: 'M20 12H4 M9 7l-5 5 5 5',
-  source: 'M12 2a10 10 0 100 20 10 10 0 000-20z M2 12h20 M12 2c6 5 6 15 0 20 M12 2c-6 5-6 15 0 20',
-  user: 'M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-3a8 8 0 0116 0v3',
-  host: 'M3 4h18v13H3z M8 21h8 M12 17v4',
-  service: 'M12 3l9 5-9 5-9-5 9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',
-  check: 'M4 12l5 5L20 6',
-  search: 'M10 3a7 7 0 100 14 7 7 0 000-14z M15 15l6 6',
-  info: 'M12 2a10 10 0 100 20 10 10 0 000-20z M12 10v7 M12 6h.01',
-};
-const icon = name => `<svg class='icon' aria-hidden='true' viewBox='0 0 24 24'><path d='${paths[name] || paths.shield}'/></svg>`;
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number = value => Number(value || 0).toLocaleString('en-US');
-const utcLabel = value => value ? new Date(value).toLocaleString('en-GB', {timeZone:'UTC',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : 'No events';
-const severityBadge = severity => `<span class='badge ${escapeHTML(severity)}'><span class='severity-dot ${escapeHTML(severity)}'></span>${escapeHTML(severity)}</span>`;
-const statusBadge = status => `<span class='status-badge ${escapeHTML(status)}'><span class='status-dot'></span>${escapeHTML(status)}</span>`;
-const outcome = type => `<span class='event-outcome ${type === 'authentication_success' ? 'success' : 'failure'}'><span class='dot'></span>${type === 'authentication_success' ? 'Success' : 'Failure'}</span>`;
-const attackHTML = (value, compact = false) => {
-  const techniques = value?.mitre_attack || [];
-  if (!techniques.length) return compact ? `<span class='attack-inline none'>No direct ATT&CK</span>` : `<div class='attack-row'><span class='attack-label'>MITRE ATT&CK</span><span class='attack-note'>${escapeHTML(value?.mitre_attack_note || 'No direct technique mapping.')}</span></div>`;
-  const chips = techniques.map(technique => `<span class='attack-chip ${escapeHTML(technique.mapping || 'contextual')}'><strong>${escapeHTML(technique.id)}</strong>${compact ? '' : `<span>${escapeHTML(technique.name)}</span>`}</span>`).join('');
-  return compact ? `<span class='attack-inline'>${chips}</span>` : `<div class='attack-row'><span class='attack-label'>MITRE ATT&CK</span><div class='attack-techniques'>${chips}</div><span class='attack-note'>${escapeHTML(value?.mitre_attack_note || '')}</span></div>`;
-};
+const utcStamp = value => value ? new Date(value).toISOString().slice(0,19).replace('T',' ') : '–';
+const capital = value => value.charAt(0).toUpperCase() + value.slice(1);
+const plural = (count, word) => `${number(count)} ${word}${count === 1 ? '' : 's'}`;
+const statusHTML = status => `<span class='state ${escapeHTML(status)}'>${escapeHTML(status)}</span>`;
+const outcomeHTML = type => type === 'authentication_success' ? `<span class='outcome'>Success</span>` : `<span class='outcome failure'>Failure</span>`;
+// "Contextual" means the technique is only a possible reading of the alert, so the page says so.
+const attackText = value => value.mitre_attack.map(technique => `<span class='mono'>${escapeHTML(technique.id)}</span> ${escapeHTML(technique.name)}${technique.mapping === 'contextual' ? ' (contextual)' : ''}`).join(', ') || 'No direct technique';
 const selected = (a, b) => a === b ? ' selected' : '';
 const pageSize = 25;
 let meta, summary, charts = [], alertFilters = {}, alertOffset = 0, eventOffset = 0;
 let eventQuery = '', eventType = '', renderRevision = 0, toastTimer;
 const main = document.getElementById('main');
 
-for (const target of document.querySelectorAll('[data-icon]')) target.innerHTML = icon(target.dataset.icon);
 async function api(url, options = {}) {
   const response = await fetch(url, {...options, headers: {'X-SOC-Client':'dashboard', ...options.headers}});
   if (!response.ok) {
@@ -74,24 +48,18 @@ function navigate(url) {
   document.getElementById('mobile-nav').setAttribute('aria-expanded','false');
   render(); window.scrollTo({top:0,behavior:'instant'});
 }
-function heading(eyebrow, title, subtitle, actions = '') {
-  return `<div class='page-heading'><div><p class='eyebrow'>${eyebrow}</p><h1>${title}</h1><p class='subtitle'>${subtitle}</p></div><div class='heading-actions'>${actions}</div></div>`;
+function heading(title, note, action = '') {
+  return `<div class='page-head'><h1>${title}</h1><span>${note}</span>${action}</div>`;
 }
-function importButton() { return `<button class='button primary' data-import>${icon('upload')}Import logs</button>`; }
 function emptyState() {
-  return `<div class='empty-state'><h2>No events loaded</h2><p>Load the synthetic demo dataset or import a synthetic CSV or JSON log file.</p><button class='button primary' data-import>Load synthetic events</button></div>`;
-}
-function alertTable(items) {
-  return `<div class='table-scroll'><table><thead><tr><th>Severity</th><th>Detection / Rule</th><th>Source IP</th><th>Account</th><th>Last seen · UTC</th><th>Status</th><th><span class='muted'>Open</span></th></tr></thead><tbody>${items.length ? items.map(alert => `<tr><td>${severityBadge(alert.severity)}</td><td><a href='/alerts/${alert.id}' data-alert-id='${alert.id}' class='detection-link'>${escapeHTML(alert.rule_name)}</a><span class='detection-code'>${escapeHTML(alert.rule_id)} <span class='muted'>/</span> ${escapeHTML(alert.display_id)} · ${alert.evidence_count} events ${attackHTML(alert, true)}</span></td><td class='mono'>${escapeHTML(alert.source_ip)}</td><td>${escapeHTML(alert.username)}</td><td class='mono'>${utcLabel(alert.last_seen)}</td><td>${statusBadge(alert.status)}</td><td><a class='row-arrow' href='/alerts/${alert.id}' data-alert-id='${alert.id}' aria-label='Investigate ${escapeHTML(alert.display_id)}'>${icon('arrow')}</a></td></tr>`).join('') : `<tr><td colspan='7' class='table-empty'>No alerts match this query. Adjust or reset the filters.</td></tr>`}</tbody></table></div>`;
+  return `<div class='panel message'><h2>No events loaded</h2><p>Load the synthetic demo dataset or import a synthetic CSV or JSON log file.</p><button class='button primary' data-import>Load synthetic events</button></div>`;
 }
 function pagination(total, offset, entity) {
-  return `<div class='table-footer'><span>${total ? `${number(offset + 1)}–${number(Math.min(total, offset + pageSize))} of ${number(total)}` : '0 results'}</span><div class='pagination'><button class='button small ghost' data-page='${entity}' data-offset='${Math.max(0, offset - pageSize)}' ${offset === 0 ? 'disabled' : ''}>Previous</button><button class='button small ghost' data-page='${entity}' data-offset='${offset + pageSize}' ${offset + pageSize >= total ? 'disabled' : ''}>Next</button></div></div>`;
+  return `<div class='table-footer'><span>${total ? `${number(offset + 1)}–${number(Math.min(total, offset + pageSize))} of ${number(total)}` : '0 results'}</span><div class='pagination'><button class='button' data-page='${entity}' data-offset='${Math.max(0, offset - pageSize)}' ${offset === 0 ? 'disabled' : ''}>Previous</button><button class='button' data-page='${entity}' data-offset='${offset + pageSize}' ${offset + pageSize >= total ? 'disabled' : ''}>Next</button></div></div>`;
 }
-const utcStamp = value => new Date(value).toISOString().slice(0,19).replace('T',' ');
 const spansDays = () => summary.events_over_time.length*summary.bucket_seconds > 86400;
 // Time only for one-day data; month and day as well when the data covers more than a day.
 const utcClock = value => utcStamp(value).slice(spansDays() ? 5 : 11);
-const capital = value => value.charAt(0).toUpperCase() + value.slice(1);
 const SEVERITIES = ['critical','high','medium','low'];
 
 /* ---------- Overview: KPI cards, event timeline, alert queue, top lists ---------- */
@@ -109,28 +77,29 @@ function overviewHTML(alerts) {
     ['Total events',s.total_events,'',''],
     ['Source IPs',s.unique_sources,'',''],
   ];
-  const kpis = cards.map(([label,value,note,kind]) => `<div class='ov-panel kpi ${kind}'><span class='kpi-label'>${label}</span><div><span class='kpi-value' data-stat='${label}'>${number(value)}</span>${note ? `<span class='kpi-note'>${note}</span>` : ''}</div></div>`).join('');
+  const kpis = cards.map(([label,value,note,kind]) => `<div class='panel kpi ${kind}'><span class='kpi-label'>${label}</span><div><span class='kpi-value' data-stat='${label}'>${number(value)}</span>${note ? `<span class='kpi-note'>${note}</span>` : ''}</div></div>`).join('');
   const shown = alerts.items.length < open ? `first ${alerts.items.length} of ${number(open)} open` : `${number(open)} open`;
-  return `<div class='ov-head'><h1>Overview</h1><span class='mono'>${utcStamp(s.first_event)} to ${utcStamp(s.last_event)} UTC</span></div>
+  return `${heading('Overview',`<span class='mono'>${utcStamp(s.first_event)} to ${utcStamp(s.last_event)} UTC</span>`)}
     <div class='kpis'>${kpis}</div>
     ${timelineHTML(alerts.items)}
-    <section class='ov-panel queue'><div class='ov-title'><h2>Alert queue</h2><span>${shown}, by severity then last seen</span></div>${queueHTML(alerts.items)}</section>
+    <section class='panel queue'><div class='panel-title'><h2>Alert queue</h2><span>${shown}, by severity then last seen</span></div>${alertTable(alerts.items,'No open alerts.')}</section>
     <div class='top-lists'>${topListHTML('Top rules','alerts, top 5',s.alerts_by_rule.slice(0,5))}${topListHTML('Top source IPs','events, top 5',s.top_sources)}${topListHTML('Top accounts','failed logins, top 5',s.targeted_accounts)}</div>`;
 }
-function queueHTML(items) {
-  const rows = items.map(alert => `<tr data-row='${alert.id}'><td class='sev ${escapeHTML(alert.severity)}'>${escapeHTML(capital(alert.severity))}</td><td class='mono'><a href='/alerts/${alert.id}' data-alert-id='${alert.id}'>${escapeHTML(alert.display_id)}</a></td><td class='mono'>${utcStamp(alert.last_seen)}</td><td class='mono dim'>${escapeHTML(alert.rule_id)}</td><td class='detection'>${escapeHTML(alert.rule_name)}</td><td class='mono'>${escapeHTML(alert.source_ip)}</td><td class='mono'>${escapeHTML(alert.username)}</td><td class='mono'>${escapeHTML(alert.hostname)}</td><td class='mono'>${escapeHTML(alert.service)}</td><td class='mono count'>${alert.evidence_count}</td><td class='mono dim'>${alert.mitre_attack.map(technique => escapeHTML(technique.id)).join(', ') || '–'}</td><td><span class='state ${escapeHTML(alert.status)}'>${escapeHTML(alert.status)}</span></td></tr>`).join('');
-  return `<div class='queue-scroll' id='queue-scroll' tabindex='0' role='region' aria-label='Alert queue, scrollable'><table><thead><tr><th>Severity</th><th>ID</th><th>Last seen (UTC)</th><th>Rule ID</th><th>Detection</th><th>Source IP</th><th>Account</th><th>Host</th><th>Service</th><th class='count'>Events</th><th>ATT&amp;CK</th><th>Status</th></tr></thead><tbody>${rows || `<tr><td colspan='12'>No open alerts.</td></tr>`}</tbody></table></div>`;
+// Used by the overview queue and by the Alerts page.
+function alertTable(items, emptyText) {
+  const rows = items.map(alert => `<tr data-row='${alert.id}'><td class='severity ${escapeHTML(alert.severity)}'>${escapeHTML(capital(alert.severity))}</td><td class='mono'><a class='link' href='/alerts/${alert.id}' data-alert-id='${alert.id}'>${escapeHTML(alert.display_id)}</a></td><td class='mono'>${utcStamp(alert.last_seen)}</td><td class='mono dim'>${escapeHTML(alert.rule_id)}</td><td class='detection'>${escapeHTML(alert.rule_name)}</td><td class='mono'>${escapeHTML(alert.source_ip)}</td><td class='mono'>${escapeHTML(alert.username)}</td><td class='mono'>${escapeHTML(alert.hostname)}</td><td class='mono'>${escapeHTML(alert.service)}</td><td class='mono count'>${alert.evidence_count}</td><td class='mono dim'>${alert.mitre_attack.map(technique => escapeHTML(technique.id)).join(', ') || '–'}</td><td>${statusHTML(alert.status)}</td></tr>`).join('');
+  return `<div class='table-scroll' id='queue-scroll' tabindex='0' role='region' aria-label='Alerts, scrollable'><table class='data'><thead><tr><th>Severity</th><th>ID</th><th>Last seen (UTC)</th><th>Rule ID</th><th>Detection</th><th>Source IP</th><th>Account</th><th>Host</th><th>Service</th><th class='count'>Events</th><th>ATT&amp;CK</th><th>Status</th></tr></thead><tbody>${rows || `<tr><td colspan='12' class='empty'>${emptyText}</td></tr>`}</tbody></table></div>`;
 }
 function topListHTML(title, note, rows) {
   const largest = Math.max(1,...rows.map(row => row.count));
-  return `<section class='ov-panel'><div class='ov-title'><h2>${title}</h2><span>${note}</span></div><table class='top-list'><tbody>${rows.map(row => `<tr><th scope='row' class='mono'>${escapeHTML(row.label)}</th><td class='bar-cell'><span class='bar ${escapeHTML(row.severity || '')}' data-share='${row.count/largest}'></span></td><td class='mono count'>${number(row.count)}</td></tr>`).join('')}</tbody></table></section>`;
+  return `<section class='panel'><div class='panel-title'><h2>${title}</h2><span>${note}</span></div><table class='top-list'><tbody>${rows.map(row => `<tr><th scope='row' class='mono'>${escapeHTML(row.label)}</th><td class='bar-cell'><span class='bar ${escapeHTML(row.severity || '')}' data-share='${row.count/largest}'></span></td><td class='mono count'>${number(row.count)}</td></tr>`).join('')}</tbody></table></section>`;
 }
 function timelineHTML(items) {
   const s = summary;
   const lanes = SEVERITIES.filter(severity => items.some(alert => alert.severity === severity));
   const open = s.statuses.New + s.statuses.Investigating;
   const partial = items.length < open ? `markers: first ${items.length} of ${number(open)} alerts by severity; ` : '';
-  return `<section class='ov-panel'><div class='ov-title'><h2>Login events and open alerts</h2><span class='tl-legend'>${partial}${s.bucket_seconds/60}-minute buckets, UTC<i class='success'></i>Successful ${number(s.successful_logins)}<i class='failure'></i>Failed ${number(s.failed_logins)}</span></div>
+  return `<section class='panel'><div class='panel-title'><h2>Login events and open alerts</h2><span class='tl-legend'>${partial}${s.bucket_seconds/60}-minute buckets, UTC<i class='success'></i>Successful ${number(s.successful_logins)}<i class='failure'></i>Failed ${number(s.failed_logins)}</span></div>
     <div class='timeline' id='timeline'>${lanes.map(severity => `<div class='tl-lane' data-lane='${severity}'><span>${capital(severity)}</span></div>`).join('')}
     <div class='tl-plot'><canvas id='timeline-chart' role='img' aria-label='Successful and failed logins per time bucket'></canvas></div>
     <div class='tl-guide' hidden></div><div class='tl-tip' hidden></div><div class='tl-menu' hidden></div></div></section>`;
@@ -242,47 +211,75 @@ document.addEventListener('keydown',event => {
 function alertFilterForm() {
   const f = alertFilters;
   const localInput = value => { if (!value) return ''; const date = new Date(value); return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16); };
-  return `<form class='filters' id='alert-filters'><div class='filter-grid'>
-    <div class='field'><label for='filter-q'>Search detection, host, or service</label><input id='filter-q' name='q' placeholder='Search the alert queue…' value='${escapeHTML(f.q || '')}'></div>
-    <div class='field'><label for='filter-severity'>Severity</label><select id='filter-severity' name='severity'><option value=''>All severities</option>${['critical','high','medium','low'].map(value=>`<option value='${value}'${selected(f.severity,value)}>${value.charAt(0).toUpperCase()+value.slice(1)}</option>`).join('')}</select></div>
-    <div class='field'><label for='filter-status'>Analyst status</label><select id='filter-status' name='status'><option value=''>All statuses</option>${['New','Investigating','Closed'].map(value=>`<option${selected(f.status,value)}>${value}</option>`).join('')}</select></div>
-    <div class='field'><label for='filter-rule'>Detection rule</label><select id='filter-rule' name='rule_id'><option value=''>All rules</option>${meta.rules.map(rule=>`<option value='${rule.id}'${selected(f.rule_id,rule.id)}>${rule.id} · ${escapeHTML(rule.name)}</option>`).join('')}</select></div>
-    <div class='field'><label for='filter-source'>Source IP · exact match</label><input id='filter-source' name='source_ip' placeholder='198.51.100.42' value='${escapeHTML(f.source_ip || '')}'></div>
-    <div class='field'><label for='filter-user'>Username · exact match</label><input id='filter-user' name='username' placeholder='muhammed' value='${escapeHTML(f.username || '')}'></div>
-    <div class='field'><label for='filter-start'>From · your local timezone</label><input id='filter-start' name='start' type='datetime-local' value='${localInput(f.start)}'></div>
-    <div class='field'><label for='filter-end'>Until · your local timezone</label><input id='filter-end' name='end' type='datetime-local' value='${localInput(f.end)}'></div>
-    <div class='filter-actions'><button class='button primary' type='submit'>${icon('search')}Apply filters</button><button class='button ghost' type='button' id='reset-alert-filters'>Reset</button></div></div>
-    <p class='filter-hint'>Source and account filters inspect all matched evidence. Date filters use the alert’s last matched event. Display timestamps are UTC.</p><p id='filter-error' class='inline-error' role='alert'></p></form>`;
+  const text = (name, label, placeholder) => `<div class='field'><label for='filter-${name}'>${label}</label><input id='filter-${name}' name='${name}' placeholder='${placeholder}' value='${escapeHTML(f[name] || '')}'></div>`;
+  const time = (name, label) => `<div class='field'><label for='filter-${name}'>${label}</label><input id='filter-${name}' name='${name}' type='datetime-local' value='${localInput(f[name])}'></div>`;
+  const choice = (id, name, label, all, options) => `<div class='field'><label for='filter-${id}'>${label}</label><select id='filter-${id}' name='${name}'><option value=''>${all}</option>${options.map(([value,shown]) => `<option value='${value}'${selected(f[name],value)}>${escapeHTML(shown)}</option>`).join('')}</select></div>`;
+  return `<form class='panel filters' id='alert-filters'>
+    ${text('q','Detection, host or service','Search')}
+    ${choice('severity','severity','Severity','All severities',SEVERITIES.map(value => [value,capital(value)]))}
+    ${choice('status','status','Status','All statuses',['New','Investigating','Closed'].map(value => [value,value]))}
+    ${choice('rule','rule_id','Rule','All rules',meta.rules.map(rule => [rule.id,`${rule.id} ${rule.name}`]))}
+    <div class='filter-actions'><button class='button primary' type='submit'>Apply filters</button><button class='button' type='button' id='reset-alert-filters'>Reset</button></div>
+    ${text('source_ip','Source IP, exact','198.51.100.42')}
+    ${text('username','Account, exact','muhammed')}
+    ${time('start','Last seen from, your local time')}
+    ${time('end','Last seen until, your local time')}
+    <p class='note'>Source and account match any event in the evidence. Times in the table are UTC.</p><p id='filter-error' class='inline-error' role='alert'></p></form>`;
 }
 function alertsHTML(results) {
-  return heading('DETECTION & TRIAGE','Alert investigation queue','Prioritize detections, inspect the evidence, and record your investigation.',`<a href='/#reports' class='button'>${icon('download')}Export filtered queue</a>`) + alertFilterForm() + `<div class='result-heading'><span><strong>${number(results.total)}</strong> matching alerts</span><span>Priority first · latest evidence next</span></div><section class='panel table-panel'>${alertTable(results.items)}${pagination(results.total,alertOffset,'alerts')}</section>`;
+  return heading('Alerts',`${number(results.total)} matching ${results.total === 1 ? 'alert' : 'alerts'}, by severity then last seen`,`<a href='/#reports' class='button'>Export these alerts</a>`)
+    + alertFilterForm() + `<section class='panel'>${alertTable(results.items,'No alerts match these filters.')}${pagination(results.total,alertOffset,'alerts')}</section>`;
+}
+// Used by the Events page and by the evidence list of a case.
+function eventTable(items, label) {
+  const rows = items.map(event => `<tr><td class='mono'>${utcStamp(event.timestamp)}</td><td>${outcomeHTML(event.event_type)}</td><td class='mono'>${escapeHTML(event.source_ip)}</td><td class='mono'>${escapeHTML(event.username)}</td><td class='mono'>${escapeHTML(event.hostname)}</td><td class='mono'>${escapeHTML(event.service)}</td><td class='mono dim'>${escapeHTML(event.event_id)}</td></tr>`).join('');
+  return `<div class='table-scroll' tabindex='0' role='region' aria-label='${label}, scrollable'><table class='data event-table'><thead><tr><th>Time (UTC)</th><th>Result</th><th>Source IP</th><th>Account</th><th>Host</th><th>Service</th><th>Event ID</th></tr></thead><tbody>${rows || `<tr><td colspan='7' class='empty'>No events match this search.</td></tr>`}</tbody></table></div>`;
 }
 function eventsHTML(results) {
-  return heading('INGESTION & NORMALIZATION','Event explorer','Search the normalized authentication records that support every detection.',importButton()) + `<form id='event-filters' class='filters'><div class='filter-grid'><div class='field'><label for='event-q'>Search IP, account, host, service, or event ID</label><input id='event-q' name='q' placeholder='Search normalized events…' value='${escapeHTML(eventQuery)}'></div><div class='field'><label for='event-type'>Authentication outcome</label><select id='event-type' name='event_type'><option value=''>All outcomes</option><option value='authentication_success'${selected(eventType,'authentication_success')}>Success</option><option value='authentication_failure'${selected(eventType,'authentication_failure')}>Failure</option></select></div><div class='filter-actions'><button class='button primary' type='submit'>${icon('search')}Search events</button><button type='button' class='button ghost' id='reset-events'>Reset</button></div></div></form><div class='result-heading'><span>${number(results.total)} normalized events</span><span>Synthetic data · UTC timestamps</span></div><section class='panel table-panel'><div class='table-scroll'><table><thead><tr><th>Timestamp · UTC</th><th>Outcome</th><th>Source IP</th><th>Account</th><th>Host</th><th>Service</th><th>Event ID</th></tr></thead><tbody>${results.items.length ? results.items.map(event=>`<tr><td class='mono'>${utcLabel(event.timestamp)}</td><td>${outcome(event.event_type)}</td><td class='mono'>${escapeHTML(event.source_ip)}</td><td>${escapeHTML(event.username)}</td><td class='mono'>${escapeHTML(event.hostname)}</td><td>${escapeHTML(event.service)}</td><td class='mono muted'>${escapeHTML(event.event_id)}</td></tr>`).join('') : `<tr><td colspan='7' class='table-empty'>No events match this query.</td></tr>`}</tbody></table></div>${pagination(results.total,eventOffset,'events')}</section>${summary.latest_import ? `<div class='panel import-history'>${icon('check')}<span>Last import: <strong>${escapeHTML(summary.latest_import.filename)}</strong> · ${number(summary.latest_import.inserted)} new events · ${number(summary.latest_import.duplicates)} duplicates skipped · ${summary.latest_import.duration_ms} ms</span></div>` : ''}`;
+  const last = summary.latest_import;
+  const note = last ? `. Last import: ${escapeHTML(last.filename)}, ${number(last.inserted)} new, ${number(last.duplicates)} duplicates skipped` : '';
+  return heading('Events',`${number(results.total)} normalized events, newest first${note}`)
+    + `<form id='event-filters' class='panel filters events'><div class='field'><label for='event-q'>IP, account, host, service or event ID</label><input id='event-q' name='q' placeholder='Search' value='${escapeHTML(eventQuery)}'></div><div class='field'><label for='event-type'>Result</label><select id='event-type' name='event_type'><option value=''>All results</option><option value='authentication_success'${selected(eventType,'authentication_success')}>Success</option><option value='authentication_failure'${selected(eventType,'authentication_failure')}>Failure</option></select></div><div class='filter-actions'><button class='button primary' type='submit'>Search events</button><button type='button' class='button' id='reset-events'>Reset</button></div></form>`
+    + `<section class='panel'>${eventTable(results.items,'Events')}${pagination(results.total,eventOffset,'events')}</section>`;
 }
 function caseHTML(alert) {
-  const fields = [['SOURCE IP','source_ip','source'],['ACCOUNT','username','user'],['HOST','hostname','host'],['SERVICE','service','service']];
-  return `<a href='/#alerts' class='back-link'>${icon('back')}Back to alert queue</a><div class='page-heading case-heading'><div><div class='case-kicker'>${severityBadge(alert.severity)}<span>${escapeHTML(alert.display_id)}</span><span>/</span><span>${escapeHTML(alert.rule_id)} · RULE v${escapeHTML(alert.rule_version)}</span></div><h1>${escapeHTML(alert.rule_name)}</h1><p class='case-meta'>First evidence ${utcLabel(alert.first_seen)} UTC <span class='muted'>→</span> Last evidence ${utcLabel(alert.last_seen)} UTC</p></div>${statusBadge(alert.status)}</div>
-    <div class='case-layout'><div class='case-main'><div class='identity-grid'>${fields.map(([label,field,symbol])=>`<div class='identity-card'><div class='label'>${icon(symbol)}${label}</div><strong class='mono'>${escapeHTML(alert[field])}</strong></div>`).join('')}</div>
-    <section class='panel narrative-panel ${escapeHTML(alert.severity)}'><div class='panel-header'><h2>Detection narrative</h2><span class='count-chip'>${alert.evidence_count} EVIDENCE EVENTS</span></div><div class='panel-content'><p>${escapeHTML(alert.explanation)}</p>${attackHTML(alert)}<div class='recommendation'><h3>${icon('shield')}INVESTIGATION RECOMMENDATION</h3><p>${escapeHTML(alert.recommendation)}</p></div></div><details class='config-details'><summary>Detection configuration & provenance</summary><pre>${escapeHTML(JSON.stringify(alert.rule_parameters,null,2))}</pre><p class='snapshot-hash'>Configuration SHA-256: ${escapeHTML(alert.config_hash)}</p></details></section>
-    <section class='panel table-panel'><div class='panel-header'><h2>Matched authentication evidence</h2><span class='meta'>TIME ORDERED · UTC</span></div><p class='evidence-note'>Each row is the original normalized event. Multi-account and volume alerts show the latest trigger in the identity cards.</p><div class='table-scroll'><table class='evidence-table'><thead><tr><th>Timestamp</th><th>Outcome</th><th>Source IP</th><th>Account</th><th>Host / Service</th><th>Event ID</th></tr></thead><tbody>${alert.evidence.map(event=>`<tr><td class='mono'>${utcLabel(event.timestamp)}</td><td>${outcome(event.event_type)}</td><td class='mono'>${escapeHTML(event.source_ip)}</td><td>${escapeHTML(event.username)}</td><td class='mono'>${escapeHTML(event.hostname)} / ${escapeHTML(event.service)}</td><td class='mono muted'>${escapeHTML(event.event_id)}</td></tr>`).join('')}</tbody></table></div></section></div>
-    <aside class='case-sidebar'><section class='panel'><div class='panel-header'><h2>Analyst workspace</h2><span class='meta'>REVISION ${alert.version}</span></div><form class='case-form' id='case-form' data-id='${alert.id}' data-version='${alert.version}'><div class='field'><label for='case-status'>Investigation status</label><select id='case-status' name='status'>${['New','Investigating','Closed'].map(value=>`<option${selected(alert.status,value)}>${value}</option>`).join('')}</select></div><div class='field'><label for='case-note'>Append an analyst note</label><textarea id='case-note' name='note' maxlength='2000' placeholder='Record what you checked, your conclusion, and the next action…'></textarea></div><p class='muted filter-hint'>Notes are retained in the case journal. Record conclusions supported by the evidence.</p><p class='inline-error' id='case-error' role='alert'></p><button class='button primary full-width' id='save-case' type='submit'>${icon('check')}Save investigation</button><button type='button' class='button ghost' id='reload-case'>Reload case</button></form></section><section class='panel'><div class='panel-header'><h2>Case activity</h2><span class='count-chip'>${alert.activity.length}</span></div><div class='activity-list'>${alert.activity.map(activity=>`<div class='activity-item ${escapeHTML(activity.kind)}'><span class='activity-meta'>${utcLabel(activity.timestamp)} UTC · ${escapeHTML(activity.analyst)}</span><p>${escapeHTML(activity.content)}</p></div>`).join('')}</div></section></aside></div>`;
+  const mono = value => `<span class='mono'>${escapeHTML(value)}</span>`;
+  const facts = [
+    ['Severity',`<span class='severity'>${escapeHTML(capital(alert.severity))}</span>`],['Source IP',mono(alert.source_ip)],['Account',mono(alert.username)],['Host',mono(alert.hostname)],['Service',mono(alert.service)],['Status',statusHTML(alert.status)],
+    ['Rule',`${mono(alert.rule_id)} v${escapeHTML(alert.rule_version)}`],['First seen (UTC)',mono(utcStamp(alert.first_seen))],['Last seen (UTC)',mono(utcStamp(alert.last_seen))],['Evidence',plural(alert.evidence_count,'event')],['ATT&amp;CK',attackText(alert)],
+  ];
+  return `<div class='page-head'><a href='/#alerts' class='link'>Alerts</a><span>/</span><span class='mono'>${escapeHTML(alert.display_id)}</span><h1>${escapeHTML(alert.rule_name)}</h1></div>
+    <dl class='panel facts edge ${escapeHTML(alert.severity)}'>${facts.map(([label,value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    <div class='case-layout'><div>
+      <section class='panel'><div class='panel-title'><h2>Why it fired</h2></div><div class='panel-body'><p>${escapeHTML(alert.explanation)}</p><p class='note'>${escapeHTML(alert.mitre_attack_note || '')}</p><div><h3>Next step</h3><p>${escapeHTML(alert.recommendation)}</p></div></div>
+        <details><summary>Rule settings used for this alert</summary><pre>${escapeHTML(JSON.stringify(alert.rule_parameters,null,2))}</pre><p>Settings SHA-256: ${mono(alert.config_hash)}</p></details></section>
+      <section class='panel evidence'><div class='panel-title'><h2>Evidence</h2><span>${plural(alert.evidence_count,'event')}, oldest first</span></div>${eventTable(alert.evidence,'Evidence')}<p class='table-footer'>If an alert covers several accounts or sources, the summary above shows the last one.</p></section>
+    </div><div>
+      <section class='panel'><div class='panel-title'><h2>Investigation</h2><span>revision ${alert.version}</span></div><form class='case-form' id='case-form' data-id='${alert.id}' data-version='${alert.version}'><div class='field'><label for='case-status'>Status</label><select id='case-status' name='status'>${['New','Investigating','Closed'].map(value => `<option${selected(alert.status,value)}>${value}</option>`).join('')}</select></div><div class='field'><label for='case-note'>Add a note</label><textarea id='case-note' name='note' maxlength='2000' placeholder='What you checked, what you concluded, what comes next'></textarea></div><p class='inline-error' id='case-error' role='alert'></p><div class='filter-actions'><button class='button primary' id='save-case' type='submit'>Save investigation</button><button type='button' class='button' id='reload-case'>Reload case</button></div></form></section>
+      <section class='panel'><div class='panel-title'><h2>Activity</h2><span>${plural(alert.activity.length,'entry').replace('entrys','entries')}</span></div><div class='activity-list'>${alert.activity.map(activity => `<div class='activity-item ${activity.kind === 'note' ? 'note-entry' : ''}'><span class='note'>${mono(utcStamp(activity.timestamp))} UTC, ${escapeHTML(activity.analyst)}</span><p>${escapeHTML(activity.content)}</p></div>`).join('')}</div></section>
+    </div></div>`;
 }
 function rulesHTML() {
-  return heading('EXPLAINABLE CORRELATION','Detection rule library','Seven transparent rules. Every finding links directly to the events and parameters that produced it.',`<button class='button' id='run-detections'>${icon('refresh')}Replay detections</button>`) + `<div class='panel rule-banner'>${icon('info')}<span>Rolling windows are inclusive. Rate matches are grouped per entity into ${meta.config.aggregation_seconds/60}-minute UTC episodes. Privileged and out-of-hours logins are contextual signals; the watchlist is synthetic. These rules produce triage hypotheses.</span></div><div class='rules-list'>${meta.rules.map(rule=>`<article class='panel rule-card'><div class='panel-header'><div class='rule-title'><p>${rule.id} / v${escapeHTML(rule.version)}</p><h2>${escapeHTML(rule.name)}</h2></div>${severityBadge(rule.severity)}</div><div class='panel-content'><p>${escapeHTML(rule.description)}</p><div class='rule-parameters'>${escapeHTML(rule.parameters)}</div>${attackHTML(rule)}<p class='rule-small-heading'>COMMON FALSE POSITIVES</p><p>${escapeHTML(rule.false_positives)}</p><div class='recommendation'><h3>ANALYST NEXT STEP</h3><p>${escapeHTML(rule.recommendation)}</p></div></div></article>`).join('')}</div>`;
+  const counts = Object.fromEntries(summary.alerts_by_rule.map(row => [row.label,row.count]));
+  return heading('Detection rules',`${meta.rules.length} rules, rolling windows, matches grouped into ${meta.config.aggregation_seconds/60}-minute UTC blocks. A match needs review; it does not prove an attack.`,`<button class='button' id='run-detections'>Replay detections</button>`)
+    + meta.rules.map(rule => `<article class='panel rule-card ${escapeHTML(rule.severity)}'><div class='panel-title'><span class='mono'>${escapeHTML(rule.id)}</span><h2>${escapeHTML(rule.name)}</h2><span class='severity'>${escapeHTML(capital(rule.severity))}</span><span>${attackText(rule)}</span><span>${plural(counts[rule.id] || 0,'alert')}</span></div>
+      <div class='rule-columns'><div><h3>Detects</h3><p>${escapeHTML(rule.description)}</p></div><div><h3>Condition</h3><p class='mono'>${escapeHTML(rule.parameters)}</p></div><div><h3>Common false positives</h3><p>${escapeHTML(rule.false_positives)}</p></div><div><h3>Next step</h3><p>${escapeHTML(rule.recommendation)}</p></div></div></article>`).join('');
 }
 function reportsHTML() {
-  const scope = Object.keys(alertFilters).length ? Object.entries(alertFilters).map(([key,value])=>`${key}: ${value}`).join(' · ') : 'All historical alerts · all severities · all statuses';
-  const formats = [['html','HTML investigation report','A standalone report with evidence tables, recommendations, and the analyst journal. Open locally or print to PDF.','report','Download HTML'],['json','JSON evidence export','Structured case records with matched events, configuration snapshots, and activity history for reproducible review.','code','Download JSON'],['markdown','Markdown case report','A readable report for GitHub documentation, handovers, and your portfolio investigation write-up.','events','Download Markdown']];
-  return heading('DOCUMENTATION & HANDOVER','Reports that carry the evidence.','Export complete investigations with their context, rule provenance, and analyst decisions.') + `<section class='panel scope-panel'><h2>Current report scope</h2><p id='report-scope'>${escapeHTML(scope)}</p><p class='filter-hint'>Alert filters are carried over from the alert queue. Dataset statistics cover the full ingested dataset. Exports include every matching alert, across all result pages.</p><div class='report-scope-actions'><a href='/#alerts' class='button small ghost'>Adjust filters</a><button id='clear-report-scope' class='button small ghost'>Use all alerts</button></div></section><div class='report-grid'>${formats.map(([format,title,description,symbol,label])=>`<article class='panel report-card'><div class='report-icon'>${icon(symbol)}</div><h2>${title}</h2><p>${description}</p><a class='button primary' data-report='${format}' href='/api/reports/${format}?${queryString(alertFilters)}'>${icon('download')}${label}</a></article>`).join('')}</div><section class='panel report-checklist'><h2>Included in every report</h2><ul>${['Rule ID, severity, analyst status, and MITRE ATT&CK mapping','Full matched authentication evidence','Detection explanation and recommendation','Persistent analyst notes and status history','Rule configuration snapshot and SHA-256','Synthetic-data scope and generation time'].map(text=>`<li>${icon('check')}${text}</li>`).join('')}</ul></section>`;
+  const scope = Object.keys(alertFilters).length ? Object.entries(alertFilters).map(([key,value]) => `${key}: ${value}`).join(', ') : 'All alerts';
+  const formats = [['html','HTML','Opens in a browser and can be printed to PDF'],['json','JSON','Structured case records for scripts or another tool'],['markdown','Markdown','Text for GitHub, tickets or a handover']];
+  const included = ['Rule, severity, status and ATT&CK mapping','Every matched login event','Explanation and next step','Analyst notes and status history','Rule settings and their SHA-256','Synthetic-data notice and creation time'];
+  return heading('Reports','Export alerts with their evidence and notes')
+    + `<section class='panel'><div class='panel-title'><h2>Alerts to export</h2></div><div class='panel-body'><p class='mono' id='report-scope'>${escapeHTML(scope)}</p><p class='note'>Uses the filters from the Alerts page and includes every matching alert, not only the visible page. Dataset totals cover all events.</p><div class='filter-actions'><a href='/#alerts' class='button'>Change filters</a><button id='clear-report-scope' class='button'>Use all alerts</button></div></div></section>
+    <section class='panel'><div class='table-scroll'><table class='data reports'><thead><tr><th>Format</th><th>Use</th><th class='count'>File</th></tr></thead><tbody>${formats.map(([format,label,use]) => `<tr><td class='detection'>${label}</td><td>${use}</td><td class='count'><a class='button' data-report='${format}' href='/api/reports/${format}?${queryString(alertFilters)}'>Download ${label}</a></td></tr>`).join('')}</tbody></table></div></section>
+    <section class='panel'><div class='panel-title'><h2>In every report</h2></div><ul class='included'>${included.map(text => `<li>${escapeHTML(text)}</li>`).join('')}</ul></section>`;
 }
 async function render() {
   const revision = ++renderRevision;
   const detailMatch = location.pathname.match(/^\/alerts\/(\d+)$/);
   const view = detailMatch ? 'detail' : (location.hash.slice(1) || 'overview');
-  const title = {overview:'Overview',alerts:'Alert queue',events:'Event explorer',rules:'Detection rules',reports:'Reports & exports',detail:'Alert investigation'}[view] || 'Overview';
+  const title = {overview:'Overview',alerts:'Alerts',events:'Events',rules:'Detection rules',reports:'Reports',detail:'Case'}[view] || 'Overview';
   document.title = `${title} | SOC Security Operations Dashboard`;
-  document.body.dataset.view = ['alerts','events','rules','reports','detail'].includes(view) ? view : 'overview';
   document.querySelectorAll('nav a').forEach(link=>link.classList.toggle('active',link.dataset.view === (view === 'detail' ? 'alerts' : view)));
   try {
     const [newMeta, newSummary] = await Promise.all([api('/api/meta'),api('/api/dashboard')]);
@@ -303,7 +300,7 @@ async function render() {
     main.dataset.ready = view;
   } catch (error) {
     if (revision !== renderRevision) return;
-    connect(false); destroyCharts(); main.innerHTML = `<div class='error-state'><h2>${error.status === 404 ? 'Alert not found' : 'Workspace could not load'}</h2><p>${escapeHTML(error.message)}</p><button class='button' data-retry>${icon('refresh')}Retry</button></div>`;
+    connect(error.status < 500); destroyCharts(); main.innerHTML = `<div class='panel message'><h2>${error.status === 404 ? 'Alert not found' : 'Workspace could not load'}</h2>${error.status === 404 ? `<p>No alert has this number.</p><a class='button' href='/#alerts'>Open alerts</a>` : `<p>${escapeHTML(error.message)}</p><button class='button' data-retry>Retry</button>`}</div>`;
   }
 }
 function showImport() {
@@ -312,7 +309,7 @@ function showImport() {
 }
 function importBusy(busy) {
   for (const id of ['import-submit','load-demo','close-import']) document.getElementById(id).disabled = busy;
-  document.getElementById('import-submit').textContent = busy ? 'Validating & correlating…' : 'Validate & import';
+  document.getElementById('import-submit').textContent = busy ? 'Importing…' : 'Validate & import';
 }
 async function importEvents(options, endpoint) {
   importBusy(true); document.getElementById('import-error').textContent = '';
@@ -333,7 +330,7 @@ document.getElementById('import-form').addEventListener('submit',event=>{
   importEvents({method:'POST',body:new FormData(event.target)},'/api/ingest');
 });
 document.getElementById('log-file').addEventListener('change',event=>{
-  document.getElementById('file-label').textContent = event.target.files[0]?.name || 'CSV or JSON · up to 5 MiB · 5,000 events';
+  document.getElementById('file-label').textContent = event.target.files[0]?.name || 'CSV or JSON, up to 5 MiB and 5,000 events.';
 });
 document.getElementById('refresh').addEventListener('click',()=>render());
 document.getElementById('mobile-nav').addEventListener('click',event=>{

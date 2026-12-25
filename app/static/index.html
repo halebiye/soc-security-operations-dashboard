@@ -8,20 +8,19 @@
   <title>SOC Security Operations Dashboard</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
-  <link rel="stylesheet" href="/static/console.css">
   <script defer src="/static/vendor/chart.umd.min.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="topbar">
-    <button id="mobile-nav" class="bar-button mobile-only" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
+    <button id="mobile-nav" class="button mobile-only" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
     <a class="product" href="/#overview">SOC Security Operations Dashboard</a>
     <span class="bar-note">Synthetic data</span>
     <span class="bar-note" id="connection-label" role="status">Connecting</span>
-    <button id="refresh" class="bar-button">Refresh</button>
-    <button id="open-import" class="bar-button">Import logs</button>
-    <a class="bar-button bar-export" href="/#reports">Export</a>
+    <button id="refresh" class="button">Refresh</button>
+    <button id="open-import" class="button">Import logs</button>
+    <a class="button bar-export" href="/#reports">Export</a>
   </header>
   <aside class="sidebar" id="sidebar" aria-label="Main navigation">
     <nav id="navigation">
@@ -33,15 +32,20 @@
     </nav>
   </aside>
   <div class="shell">
-    <main id="main" tabindex="-1"><div class="loading-state">Connecting to the local SOC workspace…</div></main>
+    <main id="main" tabindex="-1"><div class="panel message">Loading</div></main>
     <footer class="app-footer"><span>Mini SIEM v1.2</span><span>Synthetic data only. All event times in UTC.</span><a href="/openapi.json" target="_blank" rel="noopener">API schema</a></footer>
   </div>
-  <dialog id="import-dialog" aria-labelledby="import-title"><div class="dialog-heading"><div><p class="eyebrow">TELEMETRY PIPELINE</p><h2 id="import-title">Import security events</h2></div><button class="icon-button" id="close-import" aria-label="Close import dialog"><span data-icon="close"></span></button></div>
-    <p class="muted">Import a synthetic CSV or JSON file. Validation, deduplication, and detection run together; invalid imports are rolled back.</p>
-    <form id="import-form"><label class="file-zone" for="log-file"><span data-icon="upload"></span><strong>Select a synthetic log file</strong><span id="file-label">CSV or JSON · up to 5 MiB · 5,000 events</span><input type="file" id="log-file" name="file" accept=".csv,.json" required></label>
-      <p class="inline-error" id="import-error" role="alert"></p><button class="button primary full-width" type="submit" id="import-submit">Validate & import</button>
-    </form><div class="dialog-separator"><span>OR START WITH THE LAB DATASET</span></div><button class="button full-width" id="load-demo">Load 553 synthetic events</button>
-    <p class="dialog-footnote">Already loaded events are skipped. Analyst notes and case status are preserved.</p><div class="sample-links"><a href="/api/samples/csv">Sample CSV</a><a href="/api/samples/json">Sample JSON</a></div>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <div class="dialog-head"><h2 id="import-title">Import logs</h2><button class="button" id="close-import" aria-label="Close import dialog">Close</button></div>
+    <p class="note">Synthetic data only. If any event in the file is invalid, nothing is imported.</p>
+    <form id="import-form">
+      <label for="log-file">Log file</label>
+      <input type="file" id="log-file" name="file" accept=".csv,.json" required>
+      <p class="note"><span id="file-label">CSV or JSON, up to 5 MiB and 5,000 events.</span> Samples: <a class="link" href="/api/samples/csv">CSV</a>, <a class="link" href="/api/samples/json">JSON</a></p>
+      <p class="inline-error" id="import-error" role="alert"></p>
+      <button class="button primary" type="submit" id="import-submit">Validate &amp; import</button>
+    </form>
+    <section><h3>Demo data</h3><p class="note">Events that are already loaded are skipped. Notes and case status are kept.</p><button class="button" id="load-demo">Load 553 synthetic events</button></section>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
