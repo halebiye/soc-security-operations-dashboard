@@ -4,16 +4,26 @@
  * Plain JavaScript + Canvas 2D. All positions are in page (document) coordinates,
  * so planted feet stay on their cell while the page scrolls.
  *
- *   const spider = createSpider({cells: 'td'});
+ *   const spider = createSpider({cells: 'td', describe: element => 'SCANNING'});
  *   spider.setEnabled(false); spider.size = 1.2; spider.speed = 0.8;
  */
-function createSpider({cells: selector, onStats = null}) {
-  const COLOR = {leg:'#e5484d', joint:'#7df0c8', body:'#16181c', edge:'#5a616b', eye:'#ff8a2a', line:'#7df0c8', hot:'#ff8a2a', ink:'#1a0d02'};
-  const MAX_SPEED = 380, WANDER_SPEED = 95, MAX_TURN = 4.5;    // px/s, px/s, rad/s at size and speed 1
+function createSpider({cells: selector, describe = () => 'SCANNING', onStats = null}) {
+  const COLOR = {leg:'#ff2846', core:'#ff8b98', neon:'#3dffa2', body:'#07090b', eye:'#ffc21a', hot:'#ff9a2e'};
+  const MAX_SPEED = 460, WANDER_SPEED = 95, MAX_TURN = 4.5;    // px/s, px/s, rad/s at size and speed 1
   const COXA = 13, FEMUR = 40, TIBIA = 47;                      // leg segment lengths at size 1
   const STEP_AT = 17;                                           // a foot this far from its rest point wants to step
-  const STILL_AFTER = 1.3, FADE = 1.5;                          // seconds
+  const STILL_AFTER = 1.3, FADE = 2;                            // seconds
+  const SPAN = 165, SPAN_SHARE = .2, SPAN_MIN = 190, SPAN_MAX = 460;  // leg span at scale 1; share of window width; limits in px
+  const STAND_OFF = 30;                                         // stops short of the pointer so the body does not cover it
+  const LABEL_FONT = '700 10px Consolas, "Liberation Mono", monospace';
   const GRID = 120;                                             // lookup grid for cells, px
+
+  const SHAPE = {
+    head:new Path2D('M20 -4.5 L20 4.5 L13 9.5 L1 10 L-7 5 L-7 -5 L1 -10 L13 -9.5 Z'),
+    abdomen:new Path2D('M-7 -4.5 L-14 -12.5 L-25 -14.5 L-36 -9 L-42 0 L-36 9 L-25 14.5 L-14 12.5 L-7 4.5 Z'),
+    hourglass:new Path2D('M-19 -4.5 L-19 4.5 L-25 0 Z M-31 -4.5 L-31 4.5 L-25 0 Z'),
+    fangs:new Path2D('M19 -6 L26 -6.5 L31 -1.5 L25 -3.5 L19 -2.5 Z M19 6 L26 6.5 L31 1.5 L25 3.5 L19 2.5 Z'),
+  };
 
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -23,11 +33,13 @@ function createSpider({cells: selector, onStats = null}) {
 
   const clamp = (value, low, high) => value < low ? low : value > high ? high : value;
   const ease = t => t*t*(3-2*t);
+  const scale = () => fit*api.size;                             // automatic size times the Size slider
   const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
   // ---------- Cached layout. Only measure() and the event handlers read the DOM, never the frame loop. ----------
-  let cells = [], grid = new Map(), view = {x:0, y:0, w:0, h:0}, font = '', ascent = 0, dpr = 1;
-  let glowing = [], beams = [], clearAll = true;
+  let cells = [], grid = new Map(), view = {x:0, y:0, w:0, h:0}, dpr = 1;
+  const widths = {};
+  let glowing = [], beams = [], clearAll = true, fit = 1;
   // The canvas is drawn at up to 2x. If frames stay slow it steps down to 1.5x, then 1x;
   // only the spider gets softer, never the page text.
   let screen = {w:0, h:0, ratio:1}, maxRatio = 2, slowPeriods = 0;
@@ -39,6 +51,7 @@ function createSpider({cells: selector, onStats = null}) {
   }
   function measure() {
     view = {x:scrollX, y:scrollY, w:document.documentElement.clientWidth, h:innerHeight};
+    fit = clamp(view.w*SPAN_SHARE, SPAN_MIN, SPAN_MAX)/SPAN;
     screen = {w:innerWidth, h:innerHeight, ratio:devicePixelRatio || 1};
     fitCanvas();
     const previous = new Map(cells.map(cell => [cell.element, cell]));
@@ -49,7 +62,7 @@ function createSpider({cells: selector, onStats = null}) {
       const box = range.getBoundingClientRect();                // the text itself, not the padded cell
       if (!box.width) continue;
       const old = previous.get(element);
-      const cell = {element, text:element.textContent, hot:'hot' in element.dataset, x:box.left+view.x, y:box.top+view.y, w:box.width, h:box.height, glow:old?.glow || 0, readAt:old?.readAt ?? -9};
+      const cell = {element, label:describe(element), hot:'hot' in element.dataset, right:getComputedStyle(element).textAlign === 'right', read:old?.read || false, x:box.left+view.x, y:box.top+view.y, w:box.width, h:box.height, glow:old?.glow || 0, readAt:old?.readAt ?? -9};
       cell.cx = cell.x+cell.w/2; cell.cy = cell.y+cell.h/2;
       cells.push(cell);
       for (let gx = Math.floor(cell.x/GRID); gx <= Math.floor((cell.x+cell.w)/GRID); gx++) {
@@ -57,10 +70,8 @@ function createSpider({cells: selector, onStats = null}) {
         if (grid.has(key)) grid.get(key).push(cell); else grid.set(key, [cell]);
       }
     }
-    if (elements[0]) {
-      const style = getComputedStyle(elements[0]); font = `${style.fontSize} ${style.fontFamily}`;
-      ctx.font = font; ascent = ctx.measureText('0').fontBoundingBoxAscent;
-    }
+    ctx.font = LABEL_FONT;
+    for (const cell of cells) cell.labelWidth = widths[cell.label] ??= ctx.measureText(cell.label).width;
     glowing = cells.filter(cell => cell.glow > 0); beams = [];
     clearAll = true;
   }
@@ -74,40 +85,40 @@ function createSpider({cells: selector, onStats = null}) {
   }
 
   // ---------- State ----------
-  const api = {size:1, speed:1, enabled:false, setEnabled, measure};
+  const api = {size:1, speed:1, seeThrough:true, enabled:false, setEnabled, measure, get scale() { return scale(); }};
   const body = {x:0, y:0, vx:0, vy:0, angle:0, spin:0, speed:0};
   const mouse = {x:0, y:0, clientX:0, clientY:0, inside:false, movedAt:-9};
   const goal = {x:0, y:0, restUntil:0, set:false};
   let time = 0, nextRead = 0, last = 0, frame = 0;
   // Hips along the body, rest direction from the heading (degrees), rest distance, and knee side.
-  const PLAN = [[10,34,82,1], [3.5,70,74,1], [-3.5,110,74,-1], [-10,146,82,-1]];
+  const PLAN = [[12,34,82,1], [6,70,74,1], [0,110,74,-1], [-5,144,84,-1]];
   const legs = [];
   for (const side of [-1,1]) PLAN.forEach(([hip,degrees,reach,knee], index) => legs.push({
-    side, hipX:hip, hipY:side*6.5, angle:side*degrees*Math.PI/180, reach, bend:knee*side,
+    side, hipX:hip, hipY:side*7.5, angle:side*degrees*Math.PI/180, reach, bend:knee*side,
     group:(index+(side > 0 ? 0 : 1))%2,                         // neighbours and opposite legs alternate
     x:0, y:0, fromX:0, fromY:0, toX:0, toY:0, t:1, duration:.1, restX:0, restY:0, cell:null,
   }));
-  api.debug = {body, legs, get cells() { return cells; }, get beams() { return beams; }, get glowing() { return glowing; }, get time() { return time; }, reach:() => (COXA+FEMUR+TIBIA)*api.size, maxSpeed:() => limit(), forced:0};
+  api.debug = {body, legs, get cells() { return cells; }, get beams() { return beams; }, get glowing() { return glowing; }, get time() { return time; }, reach:() => (COXA+FEMUR+TIBIA)*scale(), maxSpeed:() => limit(), forced:0};
 
   // Legs can only cover so much ground per step, so a small spider also has a lower top speed.
-  function limit() { return Math.min(MAX_SPEED*api.speed, 520*api.size); }
+  function limit() { return Math.min(MAX_SPEED*api.speed, 520*scale()); }
 
   // ---------- Body: seek the target with acceleration, a speed cap and a turn-rate cap ----------
   function chooseTarget() {
     if (mouse.inside && time-mouse.movedAt < STILL_AFTER) { goal.set = false; return limit(); }
-    const arrived = Math.hypot(goal.x-body.x, goal.y-body.y) < 12*api.size;
+    const arrived = Math.hypot(goal.x-body.x, goal.y-body.y) < 12*scale();
     const outside = goal.y < view.y+60 || goal.y > view.y+view.h-20;
     if (goal.set && arrived && !goal.restUntil) goal.restUntil = time+.5+Math.random()*1.1;
     if (!goal.set || outside || goal.restUntil && time > goal.restUntil) {
-      let choice = null;
+      let choice = null; const stroll = Math.max(190, 120*scale());
       for (let i = 0; i < 14 && cells.length; i++) {
         const cell = cells[Math.floor(Math.random()*cells.length)], distance = Math.hypot(cell.cx-body.x, cell.cy-body.y);
         if (cell.cy < view.y+80 || cell.cy > view.y+view.h-40 || cell.cx > view.x+view.w) continue;
-        if (!choice || Math.abs(distance-190) < choice.score) choice = {cell, score:Math.abs(distance-190)};
+        if (!choice || Math.abs(distance-stroll) < choice.score) choice = {cell, score:Math.abs(distance-stroll)};
       }
       if (choice) { goal.x = choice.cell.cx; goal.y = choice.cell.cy; goal.set = true; goal.restUntil = 0; }
     }
-    return Math.min(WANDER_SPEED*api.speed, limit());
+    return Math.min(WANDER_SPEED*Math.max(1, scale()*.75)*api.speed, limit());
   }
   function moveBody(dt) {
     let top = chooseTarget();
@@ -117,9 +128,10 @@ function createSpider({cells: selector, onStats = null}) {
     const dx = x-body.x, dy = y-body.y, distance = Math.hypot(dx, dy);
     // Slow down for sharp turns, like a real animal, instead of sliding sideways.
     const aligned = distance ? (dx*Math.cos(body.angle)+dy*Math.sin(body.angle))/distance : 1;
-    const wanted = distance < 5 ? 0 : Math.min(top*(.22+.78*Math.max(0, aligned)), distance*4.5);
-    const blend = 1-Math.exp(-7*dt), scale = distance ? wanted/distance : 0;
-    body.vx += (dx*scale-body.vx)*blend; body.vy += (dy*scale-body.vy)*blend;
+    const gap = goal.set ? distance : distance-STAND_OFF*scale();
+    const wanted = gap < 5 ? 0 : Math.min(top*(.22+.78*Math.max(0, aligned)), gap*4.5);
+    const blend = 1-Math.exp(-7*dt), pull = distance ? wanted/distance : 0;
+    body.vx += (dx*pull-body.vx)*blend; body.vy += (dy*pull-body.vy)*blend;
     body.speed = Math.hypot(body.vx, body.vy);
     body.x += body.vx*dt; body.y += body.vy*dt;
     // The spin itself is eased too, so turns start and stop softly.
@@ -131,7 +143,7 @@ function createSpider({cells: selector, onStats = null}) {
   // ---------- Legs: feet stay planted until their group is allowed to step ----------
   const inside = (cell, x, y) => x >= cell.x-4 && x <= cell.x+cell.w+4 && y >= cell.y-2 && y <= cell.y+cell.h+2;
   function footing(leg, x, y) {                                 // prefer text close to the ideal spot
-    const s = api.size, radius = 20*s;
+    const s = scale(), radius = 20*s;
     let best = null, bestDistance = radius;
     for (const cell of cellsNear(x, y, radius)) {
       const px = clamp(x, cell.x+2, cell.x+cell.w-2), py = clamp(y, cell.y+3, cell.y+cell.h-3), distance = Math.hypot(px-x, py-y);
@@ -141,7 +153,7 @@ function createSpider({cells: selector, onStats = null}) {
     leg.cell = best;
   }
   function startStep(leg, delay) {
-    const s = api.size;
+    const s = scale();
     leg.duration = clamp(.15-(body.speed/s+Math.abs(body.spin)*60)*.00026, .06, .15);
     // Aim for where the rest point will be halfway through the next stance: the body
     // keeps moving and turning while this foot is in the air and while the other group steps.
@@ -154,7 +166,7 @@ function createSpider({cells: selector, onStats = null}) {
     if (far > most) { leg.toX = hipX+(leg.toX-hipX)*most/far; leg.toY = hipY+(leg.toY-hipY)*most/far; if (leg.cell && !inside(leg.cell, leg.toX, leg.toY)) leg.cell = null; }
   }
   function moveLegs(dt) {
-    const s = api.size, cos = Math.cos(body.angle), sin = Math.sin(body.angle), stretch = (FEMUR+TIBIA)*s;
+    const s = scale(), cos = Math.cos(body.angle), sin = Math.sin(body.angle), stretch = (FEMUR+TIBIA)*s;
     const swinging = [false,false], need = [0,0];
     for (const leg of legs) {
       const c = Math.cos(body.angle+leg.angle), n = Math.sin(body.angle+leg.angle);
@@ -165,7 +177,7 @@ function createSpider({cells: selector, onStats = null}) {
         leg.t = Math.min(1, leg.t+dt/leg.duration);
         const t = ease(clamp(leg.t, 0, 1)), lift = Math.sin(Math.PI*t)*7*s;
         leg.x = leg.fromX+(leg.toX-leg.fromX)*t-c*lift; leg.y = leg.fromY+(leg.toY-leg.fromY)*t-n*lift;
-        if (leg.t === 1) { leg.x = leg.toX; leg.y = leg.toY; if (leg.cell) touch(leg.cell); }
+        if (leg.t === 1) { leg.x = leg.toX; leg.y = leg.toY; if (leg.cell) touch(leg.cell, false); }
         else {
           swinging[leg.group] = true;
           // A foot in the air is carried along if the body outruns it.
@@ -189,14 +201,19 @@ function createSpider({cells: selector, onStats = null}) {
   }
 
   // ---------- Reading: beams and highlights ----------
-  function touch(cell) { if (cell.glow <= 0) glowing.push(cell); cell.glow = 1; cell.readAt = time; }
+  // A foot only marks a value faintly; a reading line gives it the full frame and label.
+  function touch(cell, read) {
+    if (cell.glow > 0 && cell.read && !read) return;
+    if (cell.glow <= 0) glowing.push(cell);
+    cell.glow = read ? 1 : .5; cell.read = read; if (read) cell.readAt = time;
+  }
   function read(dt) {
     if (time > nextRead) {
-      nextRead = time+.16+Math.random()*.2;
-      const radius = 165*api.size; let best = null, score = Infinity;
+      nextRead = time+.2+Math.random()*.22;
+      const radius = 135*scale(); let best = null, score = Infinity;
       if (beams.length < 4) for (const cell of cellsNear(body.x, body.y, radius)) {
         const distance = Math.hypot(cell.cx-body.x, cell.cy-body.y);
-        if (distance < 45*api.size || distance > radius || time-cell.readAt < 2.6) continue;
+        if (distance < 40*scale() || distance > radius || time-cell.readAt < 3.2) continue;
         const value = distance*(.5+Math.random())*(cell.hot ? .55 : 1);
         if (value < score) { score = value; best = cell; }
       }
@@ -204,7 +221,7 @@ function createSpider({cells: selector, onStats = null}) {
     }
     for (let i = beams.length-1; i >= 0; i--) {
       const beam = beams[i]; beam.age += dt;
-      if (!beam.hit && beam.age > .14) { beam.hit = true; touch(beam.cell); }
+      if (!beam.hit && beam.age > .14) { beam.hit = true; touch(beam.cell, true); }
       if (beam.age > .85) beams.splice(i, 1);
     }
     for (let i = glowing.length-1; i >= 0; i--) {
@@ -220,52 +237,102 @@ function createSpider({cells: selector, onStats = null}) {
     if (y-pad < next.t) next.t = y-pad; if (y+pad > next.b) next.b = y+pad;
   }
   function draw() {
-    const s = api.size;
+    const s = scale();
     if (clearAll || !dirty) { ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0, 0, canvas.width, canvas.height); clearAll = false; }
     ctx.setTransform(dpr, 0, 0, dpr, -view.x*dpr, -view.y*dpr);
     if (dirty) ctx.clearRect(dirty.l, dirty.t, dirty.r-dirty.l, dirty.b-dirty.t);
     next = {l:Infinity, t:Infinity, r:-Infinity, b:-Infinity};
 
-    ctx.font = font; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 1.25;
+    ctx.font = LABEL_FONT; ctx.textBaseline = 'alphabetic'; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     for (const cell of glowing) {
-      if (cell.y+cell.h < view.y || cell.y > view.y+view.h) continue;
-      const x = cell.x-4, y = cell.y-1, w = cell.w+8, h = cell.h+2;
-      ctx.globalAlpha = ease(Math.min(1, cell.glow*1.25));
-      if (cell.hot) { ctx.fillStyle = COLOR.hot; ctx.fillRect(x, y, w, h); ctx.fillStyle = COLOR.ink; ctx.fillText(cell.text, cell.x, cell.y+ascent); }
-      else { ctx.strokeStyle = COLOR.line; ctx.strokeRect(x, y, w, h); }
-      mark(x, y, 3); mark(x+w, y+h, 3);
+      if (cell.y+cell.h < view.y || cell.y-14 > view.y+view.h) continue;
+      const strength = ease(Math.min(1, cell.glow*2)), color = cell.hot ? COLOR.hot : COLOR.neon;
+      // The frame closes in on the value, like a lock-on.
+      const open = cell.read ? 9*(1-ease(clamp((1-cell.glow)*FADE/.2, 0, 1))) : 0;
+      const l = cell.x-5-open, t = cell.y-open, r = cell.x+cell.w+5+open, b = cell.y+cell.h+open, arm = 6;
+      ctx.strokeStyle = ctx.fillStyle = color;
+      if (cell.read) { ctx.globalAlpha = strength*(cell.hot ? .3 : .1); ctx.fillRect(l, t, r-l, b-t); }
+      ctx.beginPath();
+      ctx.moveTo(l, t+arm); ctx.lineTo(l, t); ctx.lineTo(l+arm, t); ctx.moveTo(r-arm, t); ctx.lineTo(r, t); ctx.lineTo(r, t+arm);
+      ctx.moveTo(r, b-arm); ctx.lineTo(r, b); ctx.lineTo(r-arm, b); ctx.moveTo(l+arm, b); ctx.lineTo(l, b); ctx.lineTo(l, b-arm);
+      if (cell.read) { ctx.globalAlpha = strength*.25; ctx.lineWidth = 5; ctx.stroke(); }
+      ctx.globalAlpha = strength*(cell.read ? 1 : .55); ctx.lineWidth = cell.read ? 2 : 1; ctx.stroke();
+      mark(l, t-12, 4); mark(r, b, 4);
+      if (cell.read) {                                          // the label sits in the gap between two rows of text
+        const x = cell.right ? cell.x+cell.w+5-cell.labelWidth : cell.x-5;
+        ctx.fillText(cell.label, x, cell.y-3); mark(x, t, 4); mark(x+cell.labelWidth, t, 4);
+      }
     }
-    ctx.strokeStyle = ctx.fillStyle = COLOR.line; ctx.lineWidth = 1;
+
+    const cos = Math.cos(body.angle), sin = Math.sin(body.angle), eyeX = body.x+cos*17*s, eyeY = body.y+sin*17*s;
+    ctx.strokeStyle = ctx.fillStyle = COLOR.neon;
     for (const {cell, age} of beams) {
-      const grow = ease(Math.min(1, age/.14)), tx = clamp(body.x, cell.x-4, cell.x+cell.w+4), ty = clamp(body.y, cell.y-1, cell.y+cell.h+1);
-      const x = body.x+(tx-body.x)*grow, y = body.y+(ty-body.y)*grow;
-      ctx.globalAlpha = .85*(1-ease(clamp((age-.45)/.4, 0, 1)));
-      ctx.beginPath(); ctx.moveTo(body.x, body.y); ctx.lineTo(x, y); ctx.stroke();
-      ctx.fillRect(x-1.5, y-1.5, 3, 3); mark(x, y, 4);
+      const grow = ease(Math.min(1, age/.14)), tx = clamp(eyeX, cell.x-5, cell.x+cell.w+5), ty = clamp(eyeY, cell.y, cell.y+cell.h);
+      const x = eyeX+(tx-eyeX)*grow, y = eyeY+(ty-eyeY)*grow, strength = 1-ease(clamp((age-.45)/.4, 0, 1));
+      ctx.beginPath(); ctx.moveTo(eyeX, eyeY); ctx.lineTo(x, y);
+      ctx.globalAlpha = .16*strength; ctx.lineWidth = 6; ctx.stroke();
+      ctx.globalAlpha = .9*strength; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillRect(x-2.5, y-2.5, 5, 5); mark(x, y, 6);
     }
-    ctx.globalAlpha = 1;
 
     // Inverse kinematics: the knee position follows from the two bone lengths (law of cosines).
-    const a = FEMUR*s, b = TIBIA*s;
-    ctx.strokeStyle = COLOR.leg; ctx.lineWidth = Math.max(1, 1.4*s); ctx.lineJoin = 'round'; ctx.beginPath();
+    const boneA = FEMUR*s, boneB = TIBIA*s;
     for (const leg of legs) {
-      const dx = leg.x-leg.coxaX, dy = leg.y-leg.coxaY, distance = Math.hypot(dx, dy) || .001, d = clamp(distance, Math.abs(a-b)+1, a+b-.5);
-      const along = (a*a-b*b+d*d)/(2*d), out = Math.sqrt(Math.max(0, a*a-along*along))*leg.bend, ux = dx/distance, uy = dy/distance;
+      const dx = leg.x-leg.coxaX, dy = leg.y-leg.coxaY, distance = Math.hypot(dx, dy) || .001, d = clamp(distance, Math.abs(boneA-boneB)+1, boneA+boneB-.5);
+      const along = (boneA*boneA-boneB*boneB+d*d)/(2*d), out = Math.sqrt(Math.max(0, boneA*boneA-along*along))*leg.bend, ux = dx/distance, uy = dy/distance;
       leg.kneeX = leg.coxaX+ux*along+uy*out; leg.kneeY = leg.coxaY+uy*along-ux*out;
-      ctx.moveTo(leg.baseX, leg.baseY); ctx.lineTo(leg.coxaX, leg.coxaY); ctx.lineTo(leg.kneeX, leg.kneeY); ctx.lineTo(leg.x, leg.y);
-      mark(leg.x, leg.y, 5*s+2); mark(leg.kneeX, leg.kneeY, 5*s+2); mark(leg.coxaX, leg.coxaY, 5*s+2);
+      mark(leg.x, leg.y, 8*s); mark(leg.kneeX, leg.kneeY, 8*s); mark(leg.coxaX, leg.coxaY, 8*s);
     }
-    ctx.stroke();
-    ctx.fillStyle = COLOR.joint; ctx.beginPath();
-    const dot = (x, y, r) => { ctx.moveTo(x+r, y); ctx.arc(x, y, r, 0, 6.2832); };
-    for (const leg of legs) { dot(leg.coxaX, leg.coxaY, 1.3*s); dot(leg.kneeX, leg.kneeY, 1.9*s); dot(leg.x, leg.y, (leg.t < 1 ? 1.8 : 2.4)*s); }
+    const see = api.seeThrough;
+    // Glow is faked: the same lines again, wider and fainter, under the solid shape.
+    ctx.lineCap = 'round'; ctx.strokeStyle = COLOR.leg;
+    for (const [extra, alpha] of [[8,.1], [3.5,.2]]) {
+      ctx.globalAlpha = alpha;
+      const segment = (width, x1, y1, x2, y2) => {
+        ctx.lineWidth = (width+extra)*s; ctx.beginPath();
+        for (const leg of legs) { ctx.moveTo(leg[x1], leg[y1]); ctx.lineTo(leg[x2], leg[y2]); }
+        ctx.stroke();
+      };
+      segment(4, 'baseX', 'baseY', 'coxaX', 'coxaY'); segment(3, 'coxaX', 'coxaY', 'kneeX', 'kneeY'); segment(1.6, 'kneeX', 'kneeY', 'x', 'y');
+    }
+    // Solid legs: each segment is a four-sided shape, wide at the hip and narrow at the foot.
+    const taper = (x1, y1, w1, x2, y2, w2) => {
+      const length = Math.hypot(x2-x1, y2-y1) || 1, nx = -(y2-y1)/length*s/2, ny = (x2-x1)/length*s/2;
+      ctx.moveTo(x1+nx*w1, y1+ny*w1); ctx.lineTo(x2+nx*w2, y2+ny*w2); ctx.lineTo(x2-nx*w2, y2-ny*w2); ctx.lineTo(x1-nx*w1, y1-ny*w1); ctx.closePath();
+    };
+    ctx.globalAlpha = see ? .82 : 1; ctx.fillStyle = COLOR.leg; ctx.beginPath();
+    for (const leg of legs) {
+      taper(leg.baseX, leg.baseY, 5.4, leg.coxaX, leg.coxaY, 4.6); taper(leg.coxaX, leg.coxaY, 4.6, leg.kneeX, leg.kneeY, 3); taper(leg.kneeX, leg.kneeY, 3, leg.x, leg.y, .9);
+    }
     ctx.fill();
+    ctx.strokeStyle = COLOR.core; ctx.lineWidth = .7*s; ctx.globalAlpha = .8; ctx.beginPath();
+    for (const leg of legs) { ctx.moveTo(leg.baseX, leg.baseY); ctx.lineTo(leg.coxaX, leg.coxaY); ctx.lineTo(leg.kneeX, leg.kneeY); }
+    ctx.stroke();
 
-    ctx.save(); ctx.translate(body.x, body.y); ctx.rotate(body.angle); ctx.scale(s, s);
-    ctx.fillStyle = COLOR.body; ctx.strokeStyle = COLOR.edge; ctx.lineWidth = 1;
-    ctx.fillRect(-14, -7.5, 28, 15); ctx.strokeRect(-14, -7.5, 28, 15);
-    ctx.fillStyle = COLOR.eye; ctx.beginPath(); ctx.arc(7.5, 0, 2.6, 0, 6.2832); ctx.fill(); ctx.restore();
-    mark(body.x, body.y, 20*s);
+    const dot = (x, y, r) => { ctx.moveTo(x+r, y); ctx.arc(x, y, r, 0, 6.2832); };
+    ctx.fillStyle = COLOR.neon;
+    for (const [grow, alpha] of [[2.1,.18], [1,1]]) {
+      ctx.globalAlpha = alpha; ctx.beginPath();
+      for (const leg of legs) { dot(leg.coxaX, leg.coxaY, 2.1*s*grow); dot(leg.kneeX, leg.kneeY, 2.8*s*grow); dot(leg.x, leg.y, (leg.t < 1 ? 1.9 : 2.5)*s*grow); }
+      ctx.fill();
+    }
+
+    // Body, in its own coordinates: x points forward.
+    ctx.save(); ctx.translate(body.x, body.y); ctx.rotate(body.angle); ctx.scale(s, s); ctx.lineJoin = 'round';
+    const outline = (path, color, width) => {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = .12; ctx.lineWidth = width+6; ctx.stroke(path);
+      ctx.globalAlpha = .25; ctx.lineWidth = width+2.5; ctx.stroke(path);
+      ctx.globalAlpha = 1; ctx.lineWidth = width; ctx.stroke(path);
+    };
+    ctx.fillStyle = COLOR.body; ctx.globalAlpha = see ? .28 : .94; ctx.fill(SHAPE.abdomen); ctx.fill(SHAPE.head);
+    outline(SHAPE.abdomen, COLOR.neon, 1.3); outline(SHAPE.head, COLOR.neon, 1.3);
+    ctx.globalAlpha = see ? .4 : .95; ctx.fillStyle = COLOR.leg; ctx.fill(SHAPE.hourglass);
+    outline(SHAPE.fangs, COLOR.leg, .6); ctx.fillStyle = COLOR.core; ctx.fill(SHAPE.fangs);
+    ctx.fillStyle = COLOR.eye;
+    for (const [r, alpha] of [[5.5,.14], [3.6,.3], [2,1]]) { ctx.globalAlpha = alpha; ctx.beginPath(); dot(14, 3.6, r); dot(14, -3.6, r); ctx.fill(); }
+    ctx.restore(); ctx.globalAlpha = 1;
+    mark(body.x, body.y, 48*s);
     dirty = next;
   }
 
@@ -284,7 +351,7 @@ function createSpider({cells: selector, onStats = null}) {
     else if (now-stats.since >= 500) {
       api.fps = stats.frames*1000/(now-stats.since); api.work = stats.work/stats.frames;
       onStats?.(`${api.fps.toFixed(0)} fps\n${api.work.toFixed(2)} ms script/frame\n${(stats.worst*1000).toFixed(0)} ms longest gap\n${dpr}x canvas`);
-      slowPeriods = api.fps < 52 ? slowPeriods+1 : 0;
+      slowPeriods = api.fps < 56 ? slowPeriods+1 : 0;
       if (slowPeriods === 3 && dpr > 1) { maxRatio = dpr > 1.5 ? 1.5 : 1; slowPeriods = 0; fitCanvas(); }
       stats.since = now; stats.frames = 0; stats.work = 0; stats.worst = 0;
     }
