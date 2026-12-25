@@ -14,6 +14,10 @@ from app.detection import config_hash, detect, rule_metadata
 from app.ingestion import MAX_STORED_EVENTS, ImportErrorDetail
 from app.models import AlertFilters, CaseUpdate, iso_utc, utc_datetime
 
+# Timeline buckets are 15 minutes, widening in 15-minute steps so long datasets stay near 240 bars.
+BUCKET_SECONDS = 900
+MAX_BUCKETS = 240
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
 INSERT INTO schema_version SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version);
@@ -422,12 +426,12 @@ class Repository:
         )
         series = []
         start = end = None
-        step = 3600
+        step = BUCKET_SECONDS
         if events:
             start, end = events[0]["timestamp"], events[-1]["timestamp"]
             anchor = utc_datetime(start).replace(minute=0, second=0, microsecond=0)
             span = (utc_datetime(end) - anchor).total_seconds()
-            step = max(3600, int(span // (240 * 3600) + 1) * 3600)
+            step = int(span // (MAX_BUCKETS * BUCKET_SECONDS) + 1) * BUCKET_SECONDS
             buckets = defaultdict(Counter)
             for event in events:
                 index = int((utc_datetime(event["timestamp"]) - anchor).total_seconds() // step)
@@ -463,6 +467,13 @@ class Repository:
             ],
             "severity": severity,
             "statuses": statuses,
+            "alerts_by_rule": [
+                {"label": row[0], "severity": row[1], "count": row[2]}
+                for row in connection.execute(
+                    "SELECT rule_id,severity,COUNT(*) FROM alerts GROUP BY rule_id,severity "
+                    "ORDER BY COUNT(*) DESC,rule_id"
+                )
+            ],
             "events_over_time": series,
             "bucket_seconds": step,
             "top_sources": top("source_ip"),
