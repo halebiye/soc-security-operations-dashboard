@@ -1,12 +1,12 @@
 # Recorded local verification
 
-Verified on October 3, 2026 using Python 3.12.14 on Linux and Chromium Headless Shell 134.0.6998.35. These are the local build results; remote CI and other Python versions have not been run in this workspace.
+Verified on December 25, 2026 using Python 3.13.18 on Linux and headless Chromium 159.0.8154.112. These are local results. GitHub Actions results are listed separately below.
 
 | Check | Actual result |
 | --- | --- |
-| Pytest suite | **103 passed, 0 failures, 0 errors** |
-| Measured application coverage | **98.78% (649 / 657 lines)** |
-| Real-browser workflow checks | **25 passed** |
+| Pytest suite | **108 passed, 0 failures, 0 errors** |
+| Measured application coverage | **98.65% (656 / 665 lines)** |
+| Real-browser workflow checks | **52 passed** |
 | Ruff lint | Passed |
 | Ruff formatting | Passed |
 | JavaScript syntax checks | Passed |
@@ -16,21 +16,29 @@ Verified on October 3, 2026 using Python 3.12.14 on Linux and Chromium Headless 
 | CSV / JSON equivalence | Passed; 553 identical normalized events |
 | Demo counts | 553 events; 18 alerts; 2 critical; 94 failures; 38 sources |
 | Screenshot files | 8 genuine application captures, visually inspected |
-| Docker build/runtime | Not run: no Docker CLI/daemon available |
-| GitHub Actions | Supplied; execution pending repository publication |
+| Docker build/runtime | Not run locally: no Docker daemon available |
+
+## GitHub Actions
+
+| Commit | Python 3.11 / 3.12 / 3.13 | Container | Browser |
+| --- | --- | --- | --- |
+| `abb9750` (main, October 13, 2026) | Passed | Passed | Passed |
+| `052ccca` (interface branch, December 25, 2026) | Passed | Passed | **Failed during setup** |
+
+The browser job stopped at `npx playwright install`: the pinned Playwright 1.51.1 does not support Ubuntu 26.04, which `ubuntu-latest` now uses. No browser check ran there. The job now runs on `ubuntu-24.04`; results for later commits are on the repository's Actions page.
 
 Coverage includes the app modules and excludes `app/__main__.py`; CLI behavior is separately checked by `scripts/verify_release.py`. A Starlette warning indicates that its HTTPX-based TestClient integration is deprecated in the installed version; all tests still pass. This is recorded without hiding the warning.
 
 ## Evidence files
 
-- `verification/pytest-results.xml`: JUnit results for the 103 tests.
+- `verification/pytest-results.xml`: JUnit results for the 108 tests.
 - `verification/summary.json`: machine-readable test and coverage summary.
-- `verification/browser-check.json`: the 25 browser assertions and browser version.
+- `verification/browser-check.json`: the 52 browser assertions and browser version.
 - `verification/release-check.json`: required files, CLI checks, sample equivalence, and PNG dimensions.
 - `verification/vendor-integrity.json`: vendored Chart.js version and SHA-256.
 - `../MANIFEST_SHA256.json`: SHA-256 for every source/document/media file included in the ZIP.
 
-The browser test starts an isolated real server. It checks import, five actual chart datasets, severity filtering, evidence, status/notes, stale-tab conflict handling, event pagination, rule replay, report downloads, rejected invalid uploads, CSV deduplication, offline assets, mobile layouts, and persistence after a real server restart. Expected HTTP 409/422 validation responses and download-manager aborts are accounted for explicitly; unexpected errors or failed requests fail the check.
+The browser test starts an isolated real server. It checks import, the overview totals and timeline, alert markers by mouse and keyboard, the evidence timeline, the background animation and its switch, severity filtering, evidence, status/notes, stale-tab conflict handling, event pagination, rule replay, report downloads, rejected invalid uploads, CSV deduplication, offline assets, mobile layouts, and persistence after a real server restart. Expected HTTP 409/422 validation responses and download-manager aborts are accounted for explicitly; unexpected errors or failed requests fail the check.
 
 ## Reproduce
 
@@ -53,4 +61,4 @@ Run the commands from the source root. Browser tooling is optional for ordinary 
 
 ## What is not claimed
 
-Production authentication/RBAC, real SOC deployment, live collection, real-world threat reputation, streaming throughput, protected forensic audit, and verified container execution are outside the recorded results. The project is a complete local synthetic-data portfolio application with explicit operational limits.
+Production authentication/RBAC, real SOC deployment, live collection, real-world threat reputation, streaming throughput, and protected forensic audit are outside the recorded results. The project is a complete local synthetic-data portfolio application with explicit operational limits.

@@ -9,7 +9,7 @@ Python, FastAPI, SQLite, JavaScript, Chart.js, Pytest, Docker
 
 - Developed an offline Mini SIEM for synthetic authentication logs with validated CSV/JSON ingestion, deduplication, and seven explainable detection rules.
 - Implemented evidence-based alert investigation, persistent analyst notes, case status workflow, and filtered HTML/JSON/Markdown reporting.
-- Verified rule boundaries, API behavior, persistence, and user workflows with 103 automated tests and 25 browser checks; included Docker and GitHub Actions configuration.
+- Verified rule boundaries, API behavior, persistence, and user workflows with 108 automated tests and 52 browser checks; included Docker and GitHub Actions configuration.
 
 Repository: `[published project URL]`
 
@@ -24,7 +24,7 @@ Python, FastAPI, SQLite, JavaScript, Chart.js, Pytest, Docker
 
 - Sentetik kimlik doğrulama kayıtları için CSV/JSON doğrulama, tekrarları önleme ve yedi açıklanabilir tespit kuralı içeren yerel bir Mini SIEM geliştirdim.
 - Kanıta dayalı alarm inceleme, kalıcı analist notları, olay durum yönetimi ve filtreli HTML/JSON/Markdown raporlaması uyguladım.
-- Kural sınırlarını, API davranışını, kalıcılığı ve kullanıcı akışlarını 103 otomatik test ve 25 tarayıcı kontrolüyle doğruladım; Docker ve GitHub Actions yapılandırmasını ekledim.
+- Kural sınırlarını, API davranışını, kalıcılığı ve kullanıcı akışlarını 108 otomatik test ve 52 tarayıcı kontrolüyle doğruladım; Docker ve GitHub Actions yapılandırmasını ekledim.
 
 Proje bağlantısı: `[yayımlanan GitHub bağlantısı]`
 
@@ -34,7 +34,7 @@ Proje bağlantısı: `[yayımlanan GitHub bağlantısı]`
 
 - بناء Mini SIEM محلي لبيانات تسجيل دخول صناعية، مع استيراد آمن ومنع التكرار وسبع قواعد كشف قابلة للتفسير.
 - إضافة التحقيق بالأدلة، ملاحظات المحلل، إدارة حالة التنبيه، وتقارير HTML وJSON وMarkdown.
-- التحقق من القواعد وواجهات API وحفظ البيانات عبر 103 اختبارات آلية و25 فحصًا بالمتصفح، وإرفاق إعدادات Docker وGitHub Actions.
+- التحقق من القواعد وواجهات API وحفظ البيانات عبر 108 اختبارات آلية و52 فحصًا بالمتصفح، وإرفاق إعدادات Docker وGitHub Actions.
 
 ## Accuracy notes
 

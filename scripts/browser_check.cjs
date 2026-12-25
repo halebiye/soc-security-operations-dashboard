@@ -44,7 +44,7 @@ async function main() {
   fs.mkdirSync(resultDirectory,{recursive:true});
   await start();
   browser = await chromium.launch({headless:true,...(process.env.SOC_CHROMIUM_PATH ? {executablePath:process.env.SOC_CHROMIUM_PATH} : {})});
-  const context = await browser.newContext({viewport:{width:1480,height:1080},timezoneId:'Europe/Istanbul',reducedMotion:'reduce'});
+  const context = await browser.newContext({viewport:{width:1480,height:1080},timezoneId:'Europe/Istanbul',reducedMotion:'reduce',deviceScaleFactor:capture ? 2 : 1});
   const page = await context.newPage();
   page.on('pageerror',error=>browserErrors.push(error.message));
   page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text());});
@@ -54,14 +54,55 @@ async function main() {
     requestFailures.push(`${request.url()}: ${request.failure()?.errorText}`);
   });
   await page.goto(base); await waitForView(page,'overview');
-  check('Empty workspace is usable',await page.getByText('Your SOC workspace is ready').isVisible());
+  check('Empty workspace is usable',await page.getByText('No events loaded').isVisible());
   await page.getByRole('button',{name:'Load synthetic events',exact:true}).click();
   await page.getByRole('button',{name:'Load 553 synthetic events',exact:true}).click();
   await page.locator('[data-stat="Total events"]').filter({hasText:'553'}).waitFor();
   check('Demo ingestion through the actual UI',await page.locator('[data-stat="Total events"]').textContent() === '553');
-  check('Five rendered Chart.js charts',await page.locator('canvas').count() === 5);
+  check('Menu button is hidden on desktop',await page.locator('#mobile-nav').isHidden());
   check('Correct critical count',await page.locator('[data-stat="Critical alerts"]').textContent() === '2');
   check('Charts contain real telemetry',await page.evaluate(()=>Chart.getChart('timeline-chart').data.datasets.reduce((sum,set)=>sum+set.data.reduce((a,b)=>a+b,0),0)) === 553);
+  check('Overview leads with critical alerts',await page.locator('[data-stat]').first().getAttribute('data-stat') === 'Critical alerts');
+  check('Timeline uses 15-minute buckets',await page.evaluate(()=>{
+    const [first,second] = Chart.getChart('timeline-chart').data.labels; return Date.parse(second)-Date.parse(first) === 900000;
+  }));
+  check('Every open alert has one timeline marker',await page.evaluate(()=>{
+    const ids = [...document.querySelectorAll('.tl-marker')].flatMap(marker=>marker.dataset.alerts.split(','));
+    return ids.length === 18 && new Set(ids).size === 18;
+  }));
+  check('Markers line up with their time on the chart',await page.evaluate(()=>{
+    // ALR-0007 fired at 12:46, inside the 12:45 bucket.
+    const chart = Chart.getChart('timeline-chart'), index = chart.data.labels.findIndex(label=>label.includes('T12:45'));
+    const bar = chart.getDatasetMeta(0).data[index], x = document.querySelector('.tl-lane[data-lane="critical"] [data-alerts="7"]').offsetLeft;
+    return Math.abs(x-bar.x) <= bar.width;
+  }));
+  check('Charts and markers use the shared CSS colors',await page.evaluate(()=>{
+    const css = name=>getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+    const rgb = hex=>`rgb(${[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')})`;
+    const bars = Chart.getChart('timeline-chart').data.datasets.map(set=>set.backgroundColor);
+    return bars[0] === css('chart-success') && bars[1] === css('chart-failure') && ['critical','high','medium'].every(name=>
+      getComputedStyle(document.querySelector(`.tl-marker.${name}`)).backgroundColor === rgb(css(name)));
+  }));
+  check('Queue shows about ten rows and scrolls on its own',await page.evaluate(()=>{
+    const box = document.getElementById('queue-scroll'), row = box.querySelector('tbody tr').offsetHeight;
+    const visible = (box.clientHeight-box.querySelector('thead').offsetHeight)/row;
+    return box.querySelectorAll('tbody tr').length === 18 && visible >= 9.5 && visible <= 11 && box.scrollHeight > box.clientHeight;
+  }));
+  check('Bottom lists fit in the first screen',await page.evaluate(()=>document.querySelector('.top-lists').getBoundingClientRect().bottom <= innerHeight));
+  // A numbered marker lists its alerts; Escape closes the list and returns focus.
+  const group = page.locator('.tl-marker[data-alerts*=","]').last();
+  await group.hover();
+  check('Hovering a marker highlights its queue rows',await page.locator('.queue tr.linked').count() === 6);
+  await group.click();
+  check('A grouped marker lists its alerts',await page.locator('.tl-menu a').count() === 6);
+  await page.keyboard.press('Escape');
+  check('Escape closes the alert list',await page.locator('.tl-menu').isHidden());
+  await page.locator('.tl-marker[data-alerts="7"]').click(); await waitForView(page,'detail');
+  check('Clicking a marker opens its case',new URL(page.url()).pathname === '/alerts/7');
+  await page.goBack(); await waitForView(page,'overview');
+  await page.locator('.tl-marker[data-alerts="3"]').focus(); await page.keyboard.press('Enter'); await waitForView(page,'detail');
+  check('Markers work from the keyboard',new URL(page.url()).pathname === '/alerts/3');
+  await page.goBack(); await waitForView(page,'overview'); await page.mouse.move(0,0);
   await screenshot(page,'dashboard-desktop.png');
   await page.locator('nav a[data-view="alerts"]').click(); await waitForView(page,'alerts');
   await page.locator('#filter-severity').selectOption('critical');
@@ -69,8 +110,16 @@ async function main() {
   await page.getByText('2 matching alerts').waitFor();
   check('Severity filter narrows the queue',await page.locator('tbody tr').count() === 2);
   await screenshot(page,'alert-queue.png');
-  await page.locator('a.detection-link').first().click(); await waitForView(page,'detail');
-  check('Investigation exposes full evidence',await page.locator('.evidence-table tbody tr').count() === 6);
+  await page.locator('td a.link').first().click(); await waitForView(page,'detail');
+  check('Investigation exposes full evidence',await page.locator('.evidence tbody tr').count() === 6);
+  check('Evidence timeline shows every event in time order',await page.evaluate(()=>{
+    const lane = type=>[...document.querySelectorAll(`[data-type='authentication_${type}'] .ev-mark`)].map(mark=>parseFloat(mark.style.left));
+    const failed = lane('failure'), success = lane('success');
+    return failed.length === 5 && success.length === 1 && failed[0] === 0 && success[0] === 100 && failed.every((value,i)=>!i || value > failed[i-1]);
+  }));
+  await page.locator("[data-type='authentication_success']").hover();
+  check('Timeline marks highlight their evidence row',await page.locator('.evidence tr.linked').count() === 1 && await page.locator('.evidence tbody tr').last().evaluate(row=>row.classList.contains('linked')));
+  await page.mouse.move(0,0);
   await page.locator('#case-status').selectOption('Investigating');
   const note = 'Synthetic triage: reviewed the five failures and subsequent success. MFA and session ownership need validation; no compromise conclusion yet.';
   await page.locator('#case-note').fill(note);
@@ -120,7 +169,7 @@ async function main() {
   check('Report retains the analyst note',JSON.stringify(exported).includes(note));
   await screenshot(page,'reports.png');
   // Invalid import must show a recoverable error; a real CSV reimport is deduplicated.
-  await page.locator('#sidebar-import').click();
+  await page.locator('#open-import').click();
   await page.locator('#log-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('[{}]')});
   await page.getByRole('button',{name:'Validate & import'}).click();
   await page.locator('#import-error').getByText(/Event 1/).waitFor();
@@ -134,18 +183,59 @@ async function main() {
   await page.locator('nav a[data-view="overview"]').click(); await waitForView(page,'overview');
   check('No remote assets are requested',await page.evaluate(()=>performance.getEntriesByType('resource').every(resource=>new URL(resource.name).origin === location.origin)));
   await page.setViewportSize({width:390,height:844});
+  // Chart.js redraws just after a resize; every marker must end up inside the narrower plot.
+  // Playwright 1.51 needs eval for waitForFunction, which the page's security policy blocks. Poll instead.
+  const markersFit = ()=>page.evaluate(()=>{
+    const chart = Chart.getChart('timeline-chart'), markers = [...document.querySelectorAll('.tl-marker')];
+    return chart.width < 390 && markers.flatMap(marker=>marker.dataset.alerts.split(',')).length === 18 && markers.every(marker=>marker.offsetLeft <= chart.chartArea.right);
+  });
+  let fits = await markersFit();
+  for (let attempt = 0; attempt < 50 && !fits; attempt++) { await page.waitForTimeout(100); fits = await markersFit(); }
+  check('Timeline markers follow a resize',fits);
   await screenshot(page,'dashboard-mobile.png');
   check('Mobile dashboard fits the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('button',{name:'Toggle navigation'}).click();
   check('Mobile navigation opens',await page.locator('#sidebar').evaluate(element=>element.classList.contains('open')));
   await page.locator('nav a[data-view="alerts"]').click(); await waitForView(page,'alerts');
   check('Mobile alert filters fit the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
-  await page.locator('a.detection-link').first().click(); await waitForView(page,'detail');
+  check('Mobile filter buttons come after every field',await page.evaluate(()=>
+    document.querySelector('#alert-filters .filter-actions').offsetTop > Math.max(...[...document.querySelectorAll('#alert-filters .field')].map(field=>field.offsetTop))));
+  for (const view of ['events','rules','reports','alerts']) {
+    await page.evaluate(name=>{location.hash = name;},view); await waitForView(page,view);
+    check(`Mobile ${view} page fits the viewport`,await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  }
+  await page.locator('td a.link').first().click(); await waitForView(page,'detail');
   await screenshot(page,'investigation-mobile.png');
   check('Mobile investigation fits the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  // Background animation. The main context asks for reduced motion, so it must show a still picture.
+  const picture = target=>target.evaluate(()=>document.getElementById('network').toDataURL());
+  const state = target=>target.locator('#network').getAttribute('data-state');
+  const still = await picture(page); await page.waitForTimeout(300);
+  check('Reduced motion keeps the background still',await state(page) === 'still' && await picture(page) === still);
+  const motion = await browser.newContext({viewport:{width:1480,height:900}});
+  const moving = await motion.newPage(); moving.on('pageerror',error=>browserErrors.push(error.message));
+  await moving.goto(base); await waitForView(moving,'overview');
+  const before = await picture(moving); await moving.waitForTimeout(300);
+  check('Background moves by default',await state(moving) === 'running' && await picture(moving) !== before);
+  check('Background stays behind the page and ignores the mouse',await moving.evaluate(()=>{
+    const style = getComputedStyle(document.getElementById('network'));
+    return style.pointerEvents === 'none' && Number(style.zIndex) < 0 && !document.elementsFromPoint(700,400).some(element=>element.id === 'network');
+  }));
+  await moving.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+  const paused = await picture(moving); await moving.waitForTimeout(300);
+  check('Background pauses in a hidden tab',await state(moving) === 'paused' && await picture(moving) === paused);
+  await moving.getByRole('switch',{name:'Background animation'}).click(); await moving.reload(); await waitForView(moving,'overview');
+  check('Turning the background off is remembered',await state(moving) === 'off' && await moving.locator('#network').isHidden());
+  await moving.getByRole('switch',{name:'Background animation'}).click();
+  check('Background can be turned on again',await state(moving) === 'running');
+  await motion.close();
   await stop(); await start();
   await page.reload(); await waitForView(page,'detail');
   check('Case notes survive a real server restart',await page.locator('.activity-list').getByText(note,{exact:true}).isVisible());
+  // A missing alert is not a connection problem. The expected 404 is removed from the error list.
+  await page.goto(`${base}/alerts/99999`); await page.getByRole('heading',{name:'Alert not found'}).waitFor();
+  check('A missing alert is explained without a false connection error',await page.locator('#connection-label').textContent() === 'SQLite connected');
+  browserErrors = browserErrors.filter(message=>!message.includes('status of 404'));
   check('No unexpected browser errors',browserErrors.length === 0);
   check('No failed browser requests',requestFailures.length === 0);
   const result = {status:'passed',checked_at:new Date().toISOString(),checks:checks.length,details:checks,browser:browser.version(),screenshots:capture,unexpected_errors:browserErrors,failed_requests:requestFailures};

@@ -26,4 +26,4 @@ Suggested topics:
 
 `soc`, `siem`, `blue-team`, `cybersecurity`, `python`, `fastapi`, `sqlite`, `security-analytics`, `incident-response`, `portfolio`
 
-After publishing, review GitHub Actions results. The supplied CI is configured but has not run remotely yet. Add the real repository URL to `LINKEDIN_POST.md`, `CV_PROJECT_ENTRY.md`, and `portfolio/project.json`, and pin the repository on your GitHub profile.
+After publishing, review GitHub Actions results. Add the real repository URL to `LINKEDIN_POST.md` and `CV_PROJECT_ENTRY.md`, and pin the repository on your GitHub profile.
