@@ -27,7 +27,7 @@
     "sample_alerts": 18,
     "critical_alerts": 2,
     "pytest_tests_passed": 108,
-    "browser_checks_passed": 46
+    "browser_checks_passed": 52
   },
   "repository_url": "https://github.com/halebiye/soc-security-operations-dashboard",
   "live_demo_url": null,

@@ -1,7 +1,7 @@
 {
   "status": "passed",
-  "checked_at": "2026-12-25T16:30:33.541Z",
-  "checks": 46,
+  "checked_at": "2026-12-25T16:36:17.292Z",
+  "checks": 52,
   "details": [
     "Empty workspace is usable",
     "Demo ingestion through the actual UI",
@@ -45,13 +45,19 @@
     "Mobile reports page fits the viewport",
     "Mobile alerts page fits the viewport",
     "Mobile investigation fits the viewport",
+    "Reduced motion keeps the background still",
+    "Background moves by default",
+    "Background stays behind the page and ignores the mouse",
+    "Background pauses in a hidden tab",
+    "Turning the background off is remembered",
+    "Background can be turned on again",
     "Case notes survive a real server restart",
     "A missing alert is explained without a false connection error",
     "No unexpected browser errors",
     "No failed browser requests"
   ],
   "browser": "159.0.8154.112",
-  "screenshots": true,
+  "screenshots": false,
   "unexpected_errors": [],
   "failed_requests": []
 }

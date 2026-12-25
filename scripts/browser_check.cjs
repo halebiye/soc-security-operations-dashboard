@@ -204,6 +204,28 @@ async function main() {
   await page.locator('td a.link').first().click(); await waitForView(page,'detail');
   await screenshot(page,'investigation-mobile.png');
   check('Mobile investigation fits the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  // Background animation. The main context asks for reduced motion, so it must show a still picture.
+  const picture = target=>target.evaluate(()=>document.getElementById('network').toDataURL());
+  const state = target=>target.locator('#network').getAttribute('data-state');
+  const still = await picture(page); await page.waitForTimeout(300);
+  check('Reduced motion keeps the background still',await state(page) === 'still' && await picture(page) === still);
+  const motion = await browser.newContext({viewport:{width:1480,height:900}});
+  const moving = await motion.newPage(); moving.on('pageerror',error=>browserErrors.push(error.message));
+  await moving.goto(base); await waitForView(moving,'overview');
+  const before = await picture(moving); await moving.waitForTimeout(300);
+  check('Background moves by default',await state(moving) === 'running' && await picture(moving) !== before);
+  check('Background stays behind the page and ignores the mouse',await moving.evaluate(()=>{
+    const style = getComputedStyle(document.getElementById('network'));
+    return style.pointerEvents === 'none' && Number(style.zIndex) < 0 && !document.elementsFromPoint(700,400).some(element=>element.id === 'network');
+  }));
+  await moving.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+  const paused = await picture(moving); await moving.waitForTimeout(300);
+  check('Background pauses in a hidden tab',await state(moving) === 'paused' && await picture(moving) === paused);
+  await moving.getByRole('switch',{name:'Background animation'}).click(); await moving.reload(); await waitForView(moving,'overview');
+  check('Turning the background off is remembered',await state(moving) === 'off' && await moving.locator('#network').isHidden());
+  await moving.getByRole('switch',{name:'Background animation'}).click();
+  check('Background can be turned on again',await state(moving) === 'running');
+  await motion.close();
   await stop(); await start();
   await page.reload(); await waitForView(page,'detail');
   check('Case notes survive a real server restart',await page.locator('.activity-list').getByText(note,{exact:true}).isVisible());

@@ -6,7 +6,7 @@ Verified on December 25, 2026 using Python 3.13.18 on Linux and headless Chromiu
 | --- | --- |
 | Pytest suite | **108 passed, 0 failures, 0 errors** |
 | Measured application coverage | **98.65% (656 / 665 lines)** |
-| Real-browser workflow checks | **46 passed** |
+| Real-browser workflow checks | **52 passed** |
 | Ruff lint | Passed |
 | Ruff formatting | Passed |
 | JavaScript syntax checks | Passed |
@@ -25,7 +25,7 @@ Verified on December 25, 2026 using Python 3.13.18 on Linux and headless Chromiu
 | `abb9750` (main, October 13, 2026) | Passed | Passed | Passed |
 | `052ccca` (interface branch, December 25, 2026) | Passed | Passed | **Failed during setup** |
 
-The browser job stopped at `npx playwright install`: the pinned Playwright 1.51.1 does not support Ubuntu 26.04, which `ubuntu-latest` now uses. No browser check ran there, so the 46 browser checks are confirmed locally only.
+The browser job stopped at `npx playwright install`: the pinned Playwright 1.51.1 does not support Ubuntu 26.04, which `ubuntu-latest` now uses. No browser check ran there, so the 52 browser checks are confirmed locally only.
 
 Coverage includes the app modules and excludes `app/__main__.py`; CLI behavior is separately checked by `scripts/verify_release.py`. A Starlette warning indicates that its HTTPX-based TestClient integration is deprecated in the installed version; all tests still pass. This is recorded without hiding the warning.
 
@@ -33,12 +33,12 @@ Coverage includes the app modules and excludes `app/__main__.py`; CLI behavior i
 
 - `verification/pytest-results.xml`: JUnit results for the 108 tests.
 - `verification/summary.json`: machine-readable test and coverage summary.
-- `verification/browser-check.json`: the 46 browser assertions and browser version.
+- `verification/browser-check.json`: the 52 browser assertions and browser version.
 - `verification/release-check.json`: required files, CLI checks, sample equivalence, and PNG dimensions.
 - `verification/vendor-integrity.json`: vendored Chart.js version and SHA-256.
 - `../MANIFEST_SHA256.json`: SHA-256 for every source/document/media file included in the ZIP.
 
-The browser test starts an isolated real server. It checks import, the overview totals and timeline, alert markers by mouse and keyboard, the evidence timeline, severity filtering, evidence, status/notes, stale-tab conflict handling, event pagination, rule replay, report downloads, rejected invalid uploads, CSV deduplication, offline assets, mobile layouts, and persistence after a real server restart. Expected HTTP 409/422 validation responses and download-manager aborts are accounted for explicitly; unexpected errors or failed requests fail the check.
+The browser test starts an isolated real server. It checks import, the overview totals and timeline, alert markers by mouse and keyboard, the evidence timeline, the background animation and its switch, severity filtering, evidence, status/notes, stale-tab conflict handling, event pagination, rule replay, report downloads, rejected invalid uploads, CSV deduplication, offline assets, mobile layouts, and persistence after a real server restart. Expected HTTP 409/422 validation responses and download-manager aborts are accounted for explicitly; unexpected errors or failed requests fail the check.
 
 ## Reproduce
 

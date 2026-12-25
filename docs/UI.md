@@ -4,11 +4,11 @@ The interface is plain HTML, CSS, and JavaScript with a vendored Chart.js. There
 
 ## Design rules
 
-- Near-black background, flat panels, one restrained accent for links and controls.
+- Navy-black background, flat panels, one restrained accent for links and controls.
 - Any other color means something: alert severity, login result, or case status.
 - Colors are defined once, in `app/static/styles.css`. `app.js` reads the same variables for the chart.
 - IP addresses, accounts, hosts, and timestamps use a monospace font. Times are UTC unless the label says local.
-- No icons, slogans, or decorative graphics.
+- No icons or slogans. The only decoration is the background animation.
 
 ## Pages
 
@@ -28,3 +28,12 @@ The interface is plain HTML, CSS, and JavaScript with a vendored Chart.js. There
 **Case.** One mark per evidence event, in a lane for failed or successful logins. Pointing at a mark highlights its table row. Alerts whose evidence is a single moment show only the table.
 
 The buckets are for display only. Detection rules use rolling windows over the original timestamps, not these buckets.
+
+## Background animation
+
+`app/static/network.js` draws drifting dots and faint lines on one canvas behind the page. It is decoration: it reads no dashboard data. Panels are opaque, so a dot cannot be mistaken for a data point.
+
+- The number of dots follows the window size, from 30 to 170. Canvas resolution is capped at twice the CSS size.
+- It pauses while the tab is hidden.
+- The Animation switch at the bottom of the sidebar turns it off. The choice is kept in the browser's local storage.
+- When the system asks for reduced motion, the picture stays still.

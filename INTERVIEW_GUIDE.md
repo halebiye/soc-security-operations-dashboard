@@ -87,7 +87,7 @@ Typed validation, bounded imports, synthetic IP ranges, parameterized SQL, escap
 
 ### 18. What did your tests actually verify?
 
-The local build passed 108 Pytest tests with approximately 99% coverage of measured application modules, plus 46 real-browser checks. The checks cover every rule, window boundaries, negative cases, input errors, deduplication, rollback, filters, report escaping, persistence, stale updates, charts, and mobile layouts. CLI is excluded from the coverage metric and is separately smoke-tested. Docker/CI files are included; a Docker daemon was unavailable locally, but the Python and container jobs have passed on GitHub Actions. See `docs/VERIFICATION.md` for the browser job.
+The local build passed 108 Pytest tests with approximately 99% coverage of measured application modules, plus 52 real-browser checks. The checks cover every rule, window boundaries, negative cases, input errors, deduplication, rollback, filters, report escaping, persistence, stale updates, charts, and mobile layouts. CLI is excluded from the coverage metric and is separately smoke-tested. Docker/CI files are included; a Docker daemon was unavailable locally, but the Python and container jobs have passed on GitHub Actions. See `docs/VERIFICATION.md` for the browser job.
 
 ### 19. Is the volume rule machine learning or anomaly detection?
 

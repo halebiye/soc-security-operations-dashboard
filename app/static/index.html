@@ -3,15 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0b0c0e">
+  <meta name="theme-color" content="#060b14">
   <meta name="description" content="SOC Security Operations Dashboard — offline synthetic-data Mini SIEM with explainable detection and analyst case workflow.">
   <title>SOC Security Operations Dashboard</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
   <script defer src="/static/vendor/chart.umd.min.js"></script>
   <script defer src="/static/app.js"></script>
+  <script defer src="/static/network.js"></script>
 </head>
 <body>
+  <canvas id="network" class="network" aria-hidden="true"></canvas>
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="topbar">
     <button id="mobile-nav" class="button mobile-only" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
@@ -30,6 +32,7 @@
       <a href="/#rules" data-view="rules">Detection rules</a>
       <a href="/#reports" data-view="reports">Reports</a>
     </nav>
+    <button id="network-toggle" class="switch" role="switch" aria-checked="true" aria-label="Background animation"><span>Animation</span><span class="switch-state">On</span></button>
   </aside>
   <div class="shell">
     <main id="main" tabindex="-1"><div class="panel message">Loading</div></main>

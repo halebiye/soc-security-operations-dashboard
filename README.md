@@ -6,7 +6,7 @@ Python · FastAPI · SQLite · JavaScript · Chart.js · Pytest · Docker
 
 > **v1.2 MITRE ATT&CK integration** — detection rules and alerts now carry explicit ATT&CK technique context, distinguish direct mappings from contextual mappings, and include the mapping in analyst views and exported reports. The underlying detection thresholds and database schema remain unchanged.
 >
-> **Console interface**: dense dark layout, an event timeline with clickable alert markers, a scrolling alert queue, and an evidence timeline on every case with more than one moment of activity. Color is used only for severity, status, and login result. See [interface notes](docs/UI.md).
+> **Console interface**: dense dark layout, an event timeline with clickable alert markers, a scrolling alert queue, and an evidence timeline on every case with more than one moment of activity. Color in the panels is used only for severity, status, and login result. The animated background can be switched off. See [interface notes](docs/UI.md).
 
 ![SOC dashboard](docs/screenshots/dashboard-desktop.png)
 
@@ -246,7 +246,7 @@ npm run screenshots
 
 The browser script starts its own loopback server and temporary database; it does not modify your working dataset. Browser tests cover ingestion, both timelines, keyboard use, filtering, notes, stale updates, pagination, exports, mobile layouts, and a real server restart. On Linux, Playwright may require `npx playwright install --with-deps chromium`.
 
-CI includes Python 3.11/3.12/3.13 tests, Ruff checks, browser checks, and Docker smoke checks. The last recorded local run passed **108 Pytest tests and 46 browser checks**. See [the recorded verification](docs/VERIFICATION.md) for the environment, the GitHub Actions results, and a known runner problem.
+CI includes Python 3.11/3.12/3.13 tests, Ruff checks, browser checks, and Docker smoke checks. The last recorded local run passed **108 Pytest tests and 52 browser checks**. See [the recorded verification](docs/VERIFICATION.md) for the environment, the GitHub Actions results, and a known runner problem.
 
 ## Project structure
 
