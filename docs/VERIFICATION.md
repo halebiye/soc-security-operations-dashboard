@@ -25,7 +25,7 @@ Verified on December 25, 2026 using Python 3.13.18 on Linux and headless Chromiu
 | `abb9750` (main, October 13, 2026) | Passed | Passed | Passed |
 | `052ccca` (interface branch, December 25, 2026) | Passed | Passed | **Failed during setup** |
 
-The browser job stopped at `npx playwright install`: the pinned Playwright 1.51.1 does not support Ubuntu 26.04, which `ubuntu-latest` now uses. No browser check ran there, so the 52 browser checks are confirmed locally only.
+The browser job stopped at `npx playwright install`: the pinned Playwright 1.51.1 does not support Ubuntu 26.04, which `ubuntu-latest` now uses. No browser check ran there. The job now runs on `ubuntu-24.04`; results for later commits are on the repository's Actions page.
 
 Coverage includes the app modules and excludes `app/__main__.py`; CLI behavior is separately checked by `scripts/verify_release.py`. A Starlette warning indicates that its HTTPX-based TestClient integration is deprecated in the installed version; all tests still pass. This is recorded without hiding the warning.
 

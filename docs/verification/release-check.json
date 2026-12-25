@@ -28,7 +28,7 @@
     {
       "file": "detection-rules.png",
       "width": 2960,
-      "height": 2160
+      "height": 2220
     },
     {
       "file": "reports.png",
@@ -38,12 +38,12 @@
     {
       "file": "dashboard-mobile.png",
       "width": 780,
-      "height": 3062
+      "height": 3172
     },
     {
       "file": "investigation-mobile.png",
       "width": 780,
-      "height": 3368
+      "height": 3492
     }
   ]
 }

@@ -18,7 +18,7 @@
 
   function newDot() {
     const angle = Math.random()*Math.PI*2, speed = 5+Math.random()*9;   // px per second
-    return {x:Math.random()*width,y:Math.random()*height,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,radius:1+Math.random()*1.1};
+    return {x:Math.random()*width,y:Math.random()*height,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,radius:1.2+Math.random()*1.2};
   }
   function resize() {
     const oldWidth = width || innerWidth, oldHeight = height || innerHeight, ratio = Math.min(devicePixelRatio || 1,2);
@@ -56,13 +56,13 @@
     ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 1;
     const links = newShades();
     dots.forEach((dot,index) => drawLines(dot,dots,LINK,links,index+1));
-    strokeShades(links,.34);
+    strokeShades(links,.55);
     if (cursor.strength > .01) {
       const cursorLinks = newShades();
       drawLines(cursor,dots,CURSOR_LINK,cursorLinks);
-      strokeShades(cursorLinks,.5*cursor.strength);
+      strokeShades(cursorLinks,.7*cursor.strength);
     }
-    ctx.globalAlpha = .75; ctx.beginPath();
+    ctx.globalAlpha = .95; ctx.beginPath();
     for (const dot of dots) { ctx.moveTo(dot.x+dot.radius,dot.y); ctx.arc(dot.x,dot.y,dot.radius,0,Math.PI*2); }
     ctx.fill();
   }

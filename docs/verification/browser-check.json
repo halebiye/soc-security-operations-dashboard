@@ -1,6 +1,6 @@
 {
   "status": "passed",
-  "checked_at": "2026-12-25T16:36:17.292Z",
+  "checked_at": "2026-12-25T16:39:41.562Z",
   "checks": 52,
   "details": [
     "Empty workspace is usable",
@@ -57,7 +57,7 @@
     "No failed browser requests"
   ],
   "browser": "159.0.8154.112",
-  "screenshots": false,
+  "screenshots": true,
   "unexpected_errors": [],
   "failed_requests": []
 }

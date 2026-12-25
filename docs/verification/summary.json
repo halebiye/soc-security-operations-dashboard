@@ -17,5 +17,5 @@
   "browser_checks": 52,
   "browser": "159.0.8154.112",
   "docker": "not run locally: no Docker daemon; CI container job passed at 052ccca",
-  "github_actions": "at 052ccca: python 3.11/3.12/3.13 and container passed; browser job failed while installing Playwright 1.51.1 on Ubuntu 26.04"
+  "github_actions": "at 052ccca: python 3.11/3.12/3.13 and container passed; browser job failed while installing Playwright 1.51.1 on Ubuntu 26.04 (job since moved to ubuntu-24.04)"
 }
