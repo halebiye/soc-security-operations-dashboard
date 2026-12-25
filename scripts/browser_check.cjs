@@ -184,11 +184,14 @@ async function main() {
   check('No remote assets are requested',await page.evaluate(()=>performance.getEntriesByType('resource').every(resource=>new URL(resource.name).origin === location.origin)));
   await page.setViewportSize({width:390,height:844});
   // Chart.js redraws just after a resize; every marker must end up inside the narrower plot.
-  await page.waitForFunction(()=>{
+  // Playwright 1.51 needs eval for waitForFunction, which the page's security policy blocks. Poll instead.
+  const markersFit = ()=>page.evaluate(()=>{
     const chart = Chart.getChart('timeline-chart'), markers = [...document.querySelectorAll('.tl-marker')];
     return chart.width < 390 && markers.flatMap(marker=>marker.dataset.alerts.split(',')).length === 18 && markers.every(marker=>marker.offsetLeft <= chart.chartArea.right);
   });
-  check('Timeline markers follow a resize',true);
+  let fits = await markersFit();
+  for (let attempt = 0; attempt < 50 && !fits; attempt++) { await page.waitForTimeout(100); fits = await markersFit(); }
+  check('Timeline markers follow a resize',fits);
   await screenshot(page,'dashboard-mobile.png');
   check('Mobile dashboard fits the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('button',{name:'Toggle navigation'}).click();

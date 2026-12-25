@@ -66,7 +66,7 @@
   "sample_data/README.md": "aa4af537225dcf3b014f3219d3a986bd919ac4a293953a4ce9e0e1fe8a43c055",
   "sample_data/security_events.csv": "ebc4a69aa015247ca8913acebb5594182f97f58329de20071b4693516d13786d",
   "sample_data/security_events.json": "c57cb891fbfad7c04590ed2904ba121742ed24b9630e1d49546471467a1c0b2c",
-  "scripts/browser_check.cjs": "c8f5265128979d386bf3e70116e524b445f4735cf4944f930198f23704cbbc76",
+  "scripts/browser_check.cjs": "5160dc2078081b4bd89e7b17af4b9100e261c1bf634ca38656ad2460c7e07612",
   "scripts/create_example_reports.py": "b6887418fbde2b7da40b6be7e5b8d73d8afae26124ed9284b1cb562d51b66232",
   "scripts/package_release.py": "144e6197154b06dd17229be9889f6eba8cdea74625b3713ab5335978ae008826",
   "scripts/verify_release.py": "b429c3ca2f7163e733c138439498685685352957e61c1e868c1450823969eb66",
