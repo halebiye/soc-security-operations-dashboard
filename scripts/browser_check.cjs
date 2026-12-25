@@ -62,6 +62,12 @@ async function main() {
   check('Five rendered Chart.js charts',await page.locator('canvas').count() === 5);
   check('Correct critical count',await page.locator('[data-stat="Critical alerts"]').textContent() === '2');
   check('Charts contain real telemetry',await page.evaluate(()=>Chart.getChart('timeline-chart').data.datasets.reduce((sum,set)=>sum+set.data.reduce((a,b)=>a+b,0),0)) === 553);
+  check('Charts use the shared CSS severity and outcome colors',await page.evaluate(()=>{
+    const css = name=>getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+    const same = (actual,names)=>names.every((name,i)=>/^#[0-9a-f]{6}$/i.test(css(name)) && actual[i] === css(name));
+    return same(Chart.getChart('severity-chart').data.datasets[0].backgroundColor,['critical','high','medium','low'])
+      && same(Chart.getChart('timeline-chart').data.datasets.map(set=>set.borderColor),['success','failure']);
+  }));
   await screenshot(page,'dashboard-desktop.png');
   await page.locator('nav a[data-view="alerts"]').click(); await waitForView(page,'alerts');
   await page.locator('#filter-severity').selectOption('critical');
