@@ -54,25 +54,54 @@ async function main() {
     requestFailures.push(`${request.url()}: ${request.failure()?.errorText}`);
   });
   await page.goto(base); await waitForView(page,'overview');
-  check('Empty workspace is usable',await page.getByText('Your SOC workspace is ready').isVisible());
+  check('Empty workspace is usable',await page.getByText('No events loaded').isVisible());
   await page.getByRole('button',{name:'Load synthetic events',exact:true}).click();
   await page.getByRole('button',{name:'Load 553 synthetic events',exact:true}).click();
   await page.locator('[data-stat="Total events"]').filter({hasText:'553'}).waitFor();
   check('Demo ingestion through the actual UI',await page.locator('[data-stat="Total events"]').textContent() === '553');
-  check('Five rendered Chart.js charts',await page.locator('canvas').count() === 5);
   check('Correct critical count',await page.locator('[data-stat="Critical alerts"]').textContent() === '2');
   check('Charts contain real telemetry',await page.evaluate(()=>Chart.getChart('timeline-chart').data.datasets.reduce((sum,set)=>sum+set.data.reduce((a,b)=>a+b,0),0)) === 553);
   check('Overview leads with critical alerts',await page.locator('[data-stat]').first().getAttribute('data-stat') === 'Critical alerts');
-  check('Priority queue is fully visible before the charts',await page.evaluate(()=>{
-    const queue = document.querySelector('.priority-queue').getBoundingClientRect();
-    return queue.bottom <= innerHeight && queue.bottom <= document.getElementById('timeline-chart').getBoundingClientRect().top;
+  check('Timeline uses 15-minute buckets',await page.evaluate(()=>{
+    const [first,second] = Chart.getChart('timeline-chart').data.labels; return Date.parse(second)-Date.parse(first) === 900000;
   }));
-  check('Charts use the shared CSS severity and outcome colors',await page.evaluate(()=>{
+  check('Every open alert has one timeline marker',await page.evaluate(()=>{
+    const ids = [...document.querySelectorAll('.tl-marker')].flatMap(marker=>marker.dataset.alerts.split(','));
+    return ids.length === 18 && new Set(ids).size === 18;
+  }));
+  check('Markers line up with their time on the chart',await page.evaluate(()=>{
+    // ALR-0007 fired at 12:46, inside the 12:45 bucket.
+    const chart = Chart.getChart('timeline-chart'), index = chart.data.labels.findIndex(label=>label.includes('T12:45'));
+    const bar = chart.getDatasetMeta(0).data[index], x = document.querySelector('.tl-lane[data-lane="critical"] [data-alerts="7"]').offsetLeft;
+    return Math.abs(x-bar.x) <= bar.width;
+  }));
+  check('Charts and markers use the shared CSS colors',await page.evaluate(()=>{
     const css = name=>getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
-    const same = (actual,names)=>names.every((name,i)=>/^#[0-9a-f]{6}$/i.test(css(name)) && actual[i] === css(name));
-    return same(Chart.getChart('severity-chart').data.datasets[0].backgroundColor,['critical','high','medium','low'])
-      && same(Chart.getChart('timeline-chart').data.datasets.map(set=>set.borderColor),['success','failure']);
+    const rgb = hex=>`rgb(${[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')})`;
+    const bars = Chart.getChart('timeline-chart').data.datasets.map(set=>set.backgroundColor);
+    return bars[0] === css('chart-success') && bars[1] === css('chart-failure') && ['critical','high','medium'].every(name=>
+      getComputedStyle(document.querySelector(`.tl-marker.${name}`)).backgroundColor === rgb(css(name)));
   }));
+  check('Queue shows about ten rows and scrolls on its own',await page.evaluate(()=>{
+    const box = document.getElementById('queue-scroll'), row = box.querySelector('tbody tr').offsetHeight;
+    const visible = (box.clientHeight-box.querySelector('thead').offsetHeight)/row;
+    return box.querySelectorAll('tbody tr').length === 18 && visible >= 9.5 && visible <= 11 && box.scrollHeight > box.clientHeight;
+  }));
+  check('Bottom lists fit in the first screen',await page.evaluate(()=>document.querySelector('.top-lists').getBoundingClientRect().bottom <= innerHeight));
+  // A numbered marker lists its alerts; Escape closes the list and returns focus.
+  const group = page.locator('.tl-marker[data-alerts*=","]').last();
+  await group.hover();
+  check('Hovering a marker highlights its queue rows',await page.locator('.queue tr.linked').count() === 6);
+  await group.click();
+  check('A grouped marker lists its alerts',await page.locator('.tl-menu a').count() === 6);
+  await page.keyboard.press('Escape');
+  check('Escape closes the alert list',await page.locator('.tl-menu').isHidden());
+  await page.locator('.tl-marker[data-alerts="7"]').click(); await waitForView(page,'detail');
+  check('Clicking a marker opens its case',new URL(page.url()).pathname === '/alerts/7');
+  await page.goBack(); await waitForView(page,'overview');
+  await page.locator('.tl-marker[data-alerts="3"]').focus(); await page.keyboard.press('Enter'); await waitForView(page,'detail');
+  check('Markers work from the keyboard',new URL(page.url()).pathname === '/alerts/3');
+  await page.goBack(); await waitForView(page,'overview'); await page.mouse.move(0,0);
   await screenshot(page,'dashboard-desktop.png');
   await page.locator('nav a[data-view="alerts"]').click(); await waitForView(page,'alerts');
   await page.locator('#filter-severity').selectOption('critical');
@@ -131,7 +160,7 @@ async function main() {
   check('Report retains the analyst note',JSON.stringify(exported).includes(note));
   await screenshot(page,'reports.png');
   // Invalid import must show a recoverable error; a real CSV reimport is deduplicated.
-  await page.locator('#sidebar-import').click();
+  await page.locator('#open-import').click();
   await page.locator('#log-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('[{}]')});
   await page.getByRole('button',{name:'Validate & import'}).click();
   await page.locator('#import-error').getByText(/Event 1/).waitFor();
@@ -145,6 +174,12 @@ async function main() {
   await page.locator('nav a[data-view="overview"]').click(); await waitForView(page,'overview');
   check('No remote assets are requested',await page.evaluate(()=>performance.getEntriesByType('resource').every(resource=>new URL(resource.name).origin === location.origin)));
   await page.setViewportSize({width:390,height:844});
+  // Chart.js redraws just after a resize; every marker must end up inside the narrower plot.
+  await page.waitForFunction(()=>{
+    const chart = Chart.getChart('timeline-chart'), markers = [...document.querySelectorAll('.tl-marker')];
+    return chart.width < 390 && markers.flatMap(marker=>marker.dataset.alerts.split(',')).length === 18 && markers.every(marker=>marker.offsetLeft <= chart.chartArea.right);
+  });
+  check('Timeline markers follow a resize',true);
   await screenshot(page,'dashboard-mobile.png');
   check('Mobile dashboard fits the viewport',await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('button',{name:'Toggle navigation'}).click();

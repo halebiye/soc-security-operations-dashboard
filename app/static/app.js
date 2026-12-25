@@ -10,9 +10,7 @@ const paths = {
   upload: 'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5',
   download: 'M12 3v13 M7 11l5 5 5-5 M4 17v4h16v-4',
   code: 'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18',
-  external: 'M14 3h7v7 M21 3l-9 9 M10 3H3v18h18v-7',
   refresh: 'M20 7a9 9 0 10 1 10 M20 3v6h-6',
-  menu: 'M3 6h18 M3 12h18 M3 18h18',
   close: 'M6 6l12 12 M6 18L18 6',
   arrow: 'M4 12h16 M15 7l5 5-5 5',
   back: 'M20 12H4 M9 7l-5 5 5 5',
@@ -21,17 +19,13 @@ const paths = {
   host: 'M3 4h18v13H3z M8 21h8 M12 17v4',
   service: 'M12 3l9 5-9 5-9-5 9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',
   check: 'M4 12l5 5L20 6',
-  clock: 'M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2',
   search: 'M10 3a7 7 0 100 14 7 7 0 000-14z M15 15l6 6',
-  lock: 'M5 10h14v11H5z M8 10V6a4 4 0 018 0v4',
-  pulse: 'M2 12h5l3-8 4 16 3-8h5',
   info: 'M12 2a10 10 0 100 20 10 10 0 000-20z M12 10v7 M12 6h.01',
 };
 const icon = name => `<svg class='icon' aria-hidden='true' viewBox='0 0 24 24'><path d='${paths[name] || paths.shield}'/></svg>`;
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number = value => Number(value || 0).toLocaleString('en-US');
 const utcLabel = value => value ? new Date(value).toLocaleString('en-GB', {timeZone:'UTC',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : 'No events';
-const shortTime = value => value ? new Date(value).toLocaleString('en-GB', {timeZone:'UTC',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : '—';
 const severityBadge = severity => `<span class='badge ${escapeHTML(severity)}'><span class='severity-dot ${escapeHTML(severity)}'></span>${escapeHTML(severity)}</span>`;
 const statusBadge = status => `<span class='status-badge ${escapeHTML(status)}'><span class='status-dot'></span>${escapeHTML(status)}</span>`;
 const outcome = type => `<span class='event-outcome ${type === 'authentication_success' ? 'success' : 'failure'}'><span class='dot'></span>${type === 'authentication_success' ? 'Success' : 'Failure'}</span>`;
@@ -73,7 +67,7 @@ function queryString(filters) {
 function destroyCharts() { charts.forEach(chart => chart.destroy()); charts = []; }
 function connect(connected) {
   document.getElementById('connection-label').textContent = connected ? 'SQLite connected' : 'Connection unavailable';
-  document.getElementById('connection-dot').classList.toggle('error', !connected);
+  document.getElementById('connection-label').classList.toggle('error', !connected);
 }
 function navigate(url) {
   history.pushState({}, '', url); document.getElementById('sidebar').classList.remove('open');
@@ -85,53 +79,166 @@ function heading(eyebrow, title, subtitle, actions = '') {
 }
 function importButton() { return `<button class='button primary' data-import>${icon('upload')}Import logs</button>`; }
 function emptyState() {
-  return `<div class='empty-state'>${icon('shield')}<h2>Your SOC workspace is ready</h2><p>Load the synthetic scenario library to explore seven explainable detection rules, investigate evidence, and build an analyst case.</p><button class='button primary' data-import>${icon('upload')}Load synthetic events</button></div>`;
+  return `<div class='empty-state'><h2>No events loaded</h2><p>Load the synthetic demo dataset or import a synthetic CSV or JSON log file.</p><button class='button primary' data-import>Load synthetic events</button></div>`;
 }
-function alertTable(items, compact = false) {
-  return `<div class='table-scroll'><table><thead><tr><th>Severity</th><th>Detection / Rule</th><th>Source IP</th><th>Account</th><th>Last seen · UTC</th><th>Status</th><th><span class='muted'>Open</span></th></tr></thead><tbody>${items.length ? items.map(alert => `<tr><td>${severityBadge(alert.severity)}</td><td><a href='/alerts/${alert.id}' data-alert-id='${alert.id}' class='detection-link'>${escapeHTML(alert.rule_name)}</a><span class='detection-code'>${escapeHTML(alert.rule_id)} <span class='muted'>/</span> ${escapeHTML(alert.display_id)} ${compact ? '' : `· ${alert.evidence_count} events`} ${attackHTML(alert, true)}</span></td><td class='mono'>${escapeHTML(alert.source_ip)}</td><td>${escapeHTML(alert.username)}</td><td class='mono'>${compact ? shortTime(alert.last_seen) : utcLabel(alert.last_seen)}</td><td>${statusBadge(alert.status)}</td><td><a class='row-arrow' href='/alerts/${alert.id}' data-alert-id='${alert.id}' aria-label='Investigate ${escapeHTML(alert.display_id)}'>${icon('arrow')}</a></td></tr>`).join('') : `<tr><td colspan='7' class='table-empty'>No alerts match this query. Adjust or reset the filters.</td></tr>`}</tbody></table></div>`;
+function alertTable(items) {
+  return `<div class='table-scroll'><table><thead><tr><th>Severity</th><th>Detection / Rule</th><th>Source IP</th><th>Account</th><th>Last seen · UTC</th><th>Status</th><th><span class='muted'>Open</span></th></tr></thead><tbody>${items.length ? items.map(alert => `<tr><td>${severityBadge(alert.severity)}</td><td><a href='/alerts/${alert.id}' data-alert-id='${alert.id}' class='detection-link'>${escapeHTML(alert.rule_name)}</a><span class='detection-code'>${escapeHTML(alert.rule_id)} <span class='muted'>/</span> ${escapeHTML(alert.display_id)} · ${alert.evidence_count} events ${attackHTML(alert, true)}</span></td><td class='mono'>${escapeHTML(alert.source_ip)}</td><td>${escapeHTML(alert.username)}</td><td class='mono'>${utcLabel(alert.last_seen)}</td><td>${statusBadge(alert.status)}</td><td><a class='row-arrow' href='/alerts/${alert.id}' data-alert-id='${alert.id}' aria-label='Investigate ${escapeHTML(alert.display_id)}'>${icon('arrow')}</a></td></tr>`).join('') : `<tr><td colspan='7' class='table-empty'>No alerts match this query. Adjust or reset the filters.</td></tr>`}</tbody></table></div>`;
 }
 function pagination(total, offset, entity) {
   return `<div class='table-footer'><span>${total ? `${number(offset + 1)}–${number(Math.min(total, offset + pageSize))} of ${number(total)}` : '0 results'}</span><div class='pagination'><button class='button small ghost' data-page='${entity}' data-offset='${Math.max(0, offset - pageSize)}' ${offset === 0 ? 'disabled' : ''}>Previous</button><button class='button small ghost' data-page='${entity}' data-offset='${offset + pageSize}' ${offset + pageSize >= total ? 'disabled' : ''}>Next</button></div></div>`;
 }
+const utcStamp = value => new Date(value).toISOString().slice(0,19).replace('T',' ');
+const spansDays = () => summary.events_over_time.length*summary.bucket_seconds > 86400;
+// Time only for one-day data; month and day as well when the data covers more than a day.
+const utcClock = value => utcStamp(value).slice(spansDays() ? 5 : 11);
+const capital = value => value.charAt(0).toUpperCase() + value.slice(1);
+const SEVERITIES = ['critical','high','medium','low'];
+
+/* ---------- Overview: KPI cards, event timeline, alert queue, top lists ---------- */
 function overviewHTML(alerts) {
   const s = summary;
+  if (!s.total_events) return emptyState();
   const open = s.statuses.New + s.statuses.Investigating;
-  const criticalRules = meta.rules.filter(rule => rule.severity === 'critical').map(rule => rule.id).join(', ');
-  // Ordered by what an analyst acts on first; volume and context come after.
+  // Severity totals cover every status, so say so once some cases are closed.
+  const closedNote = s.statuses.Closed ? 'incl. closed' : '';
   const cards = [
-    ['Critical alerts',s.critical_alerts,'pulse',`${criticalRules} · all statuses`,s.critical_alerts ? 'critical' : ''],
-    ['Open alerts',open,'shield',`of ${number(s.total_alerts)} total alerts`,'open'],
-    ['Failed logins',s.failed_logins,'lock',`${s.total_events ? (s.failed_logins/s.total_events*100).toFixed(1) : 0}% of all events`,''],
-    ['Total events',s.total_events,'events','Authentication logs',''],
-    ['Unique sources',s.unique_sources,'source','Distinct source IPs',''],
+    ['Critical alerts',s.severity.critical,closedNote,s.severity.critical ? 'critical' : ''],
+    ['High alerts',s.severity.high,closedNote,''],
+    ['Open alerts',open,`of ${number(s.total_alerts)}`,''],
+    ['Failed logins',s.failed_logins,`${(s.failed_logins/s.total_events*100).toFixed(1)}%`,''],
+    ['Total events',s.total_events,'',''],
+    ['Source IPs',s.unique_sources,'',''],
   ];
-  const severityLegend = Object.entries(s.severity).map(([key, value]) => `<div class='legend-row'><span class='severity-dot ${key}'></span>${key.charAt(0).toUpperCase()+key.slice(1)}<strong>${value}</strong></div>`).join('');
-  return heading('SECURITY OPERATIONS','Security overview',s.total_events ? `${number(s.total_events)} synthetic authentication events · ${utcLabel(s.first_event)} – ${utcLabel(s.last_event)} UTC` : 'No events loaded yet',`<a class='button' href='/#reports'>${icon('download')}Export report</a>${importButton()}`) +
-    (s.total_events ? `<div class='stats-grid'>${cards.map(([label, count, symbol, foot, kind]) => `<section class='stat-card ${kind}'><div class='stat-top'><span>${label}</span>${icon(symbol)}</div><div class='stat-number' data-stat='${label}'>${number(count)}</div><div class='stat-bottom'><span class='dot'></span>${foot}</div></section>`).join('')}</div>
-    <section class='panel table-panel priority-queue'><div class='panel-header'><div class='table-caption'><h2>Priority investigation queue</h2><span class='count-chip'>TOP ${alerts.items.length} OF ${open} OPEN</span></div><a class='text-link' href='/#alerts'>View all alerts ${icon('arrow')}</a></div>${alertTable(alerts.items, true)}</section>
-    <div class='chart-row'><section class='panel'><div class='panel-header'><h2>Authentication activity</h2><span class='meta'>UTC · ${s.bucket_seconds/3600}H BUCKETS</span></div><p class='panel-subtitle'>Event volume across the full ingested dataset</p><div class='chart-body'><canvas id='timeline-chart' role='img' aria-label='Authentication successes and failures over time'></canvas></div><div class='chart-legend'><span><i class='legend-dot success'></i>Successful logins</span><span><i class='legend-dot failure'></i>Failed logins</span></div></section>
-    <section class='panel'><div class='panel-header'><h2>Alert severity</h2><span class='meta'>ALL STATUSES</span></div><p class='panel-subtitle'>Detection priority distribution</p><div class='severity-content'><div class='donut-wrap'><canvas id='severity-chart' role='img' aria-label='Alert severity distribution'></canvas><div class='donut-center'><strong>${s.total_alerts}</strong><span>TOTAL ALERTS</span></div></div><div class='legend-list'>${severityLegend}</div></div><div class='panel-foot'><span>${s.statuses.New} new · ${s.statuses.Investigating} investigating</span><strong>${s.statuses.Closed} closed</strong></div></section></div>
-    <div class='chart-row three'><section class='panel'><div class='panel-header'><h2>Top source IPs</h2><span class='meta'>TOP 5</span></div><p class='panel-subtitle'>All authentication events per source</p><div class='chart-body compact'><canvas id='sources-chart' role='img' aria-label='Top five source IPs by event count'></canvas></div></section>
-    <section class='panel'><div class='panel-header'><h2>Authentication outcomes</h2><span class='meta'>SUCCESS / FAILURE</span></div><p class='panel-subtitle'>Authentication result breakdown</p><div class='auth-chart'><div class='donut-wrap small'><canvas id='auth-chart' role='img' aria-label='Successful versus failed authentication'></canvas><div class='donut-center'><strong>${(s.successful_logins/s.total_events*100).toFixed(0)}%</strong><span>SUCCESS</span></div></div><div class='auth-labels'><div><p><i class='legend-dot success'></i>Success</p><strong>${number(s.successful_logins)}</strong></div><div><p><i class='legend-dot failure'></i>Failure</p><strong class='failure-count'>${number(s.failed_logins)}</strong></div></div></div></section>
-    <section class='panel'><div class='panel-header'><h2>Most targeted accounts</h2><span class='meta'>TOP 5</span></div><p class='panel-subtitle'>Failed authentication events per account</p><div class='chart-body compact'><canvas id='accounts-chart' role='img' aria-label='Most targeted accounts by failed logins'></canvas></div></section></div>` : emptyState());
+  const kpis = cards.map(([label,value,note,kind]) => `<div class='ov-panel kpi ${kind}'><span class='kpi-label'>${label}</span><div><span class='kpi-value' data-stat='${label}'>${number(value)}</span>${note ? `<span class='kpi-note'>${note}</span>` : ''}</div></div>`).join('');
+  const shown = alerts.items.length < open ? `first ${alerts.items.length} of ${number(open)} open` : `${number(open)} open`;
+  return `<div class='ov-head'><h1>Overview</h1><span class='mono'>${utcStamp(s.first_event)} to ${utcStamp(s.last_event)} UTC</span></div>
+    <div class='kpis'>${kpis}</div>
+    ${timelineHTML(alerts.items)}
+    <section class='ov-panel queue'><div class='ov-title'><h2>Alert queue</h2><span>${shown}, by severity then last seen</span></div>${queueHTML(alerts.items)}</section>
+    <div class='top-lists'>${topListHTML('Top rules','alerts, top 5',s.alerts_by_rule.slice(0,5))}${topListHTML('Top source IPs','events, top 5',s.top_sources)}${topListHTML('Top accounts','failed logins, top 5',s.targeted_accounts)}</div>`;
 }
-// Charts read the same CSS variables as badges and legends, so a colour has one definition.
+function queueHTML(items) {
+  const rows = items.map(alert => `<tr data-row='${alert.id}'><td class='sev ${escapeHTML(alert.severity)}'>${escapeHTML(capital(alert.severity))}</td><td class='mono'><a href='/alerts/${alert.id}' data-alert-id='${alert.id}'>${escapeHTML(alert.display_id)}</a></td><td class='mono'>${utcStamp(alert.last_seen)}</td><td class='mono dim'>${escapeHTML(alert.rule_id)}</td><td class='detection'>${escapeHTML(alert.rule_name)}</td><td class='mono'>${escapeHTML(alert.source_ip)}</td><td class='mono'>${escapeHTML(alert.username)}</td><td class='mono'>${escapeHTML(alert.hostname)}</td><td class='mono'>${escapeHTML(alert.service)}</td><td class='mono count'>${alert.evidence_count}</td><td class='mono dim'>${alert.mitre_attack.map(technique => escapeHTML(technique.id)).join(', ') || '–'}</td><td><span class='state ${escapeHTML(alert.status)}'>${escapeHTML(alert.status)}</span></td></tr>`).join('');
+  return `<div class='queue-scroll' id='queue-scroll' tabindex='0' role='region' aria-label='Alert queue, scrollable'><table><thead><tr><th>Severity</th><th>ID</th><th>Last seen (UTC)</th><th>Rule ID</th><th>Detection</th><th>Source IP</th><th>Account</th><th>Host</th><th>Service</th><th class='count'>Events</th><th>ATT&amp;CK</th><th>Status</th></tr></thead><tbody>${rows || `<tr><td colspan='12'>No open alerts.</td></tr>`}</tbody></table></div>`;
+}
+function topListHTML(title, note, rows) {
+  const largest = Math.max(1,...rows.map(row => row.count));
+  return `<section class='ov-panel'><div class='ov-title'><h2>${title}</h2><span>${note}</span></div><table class='top-list'><tbody>${rows.map(row => `<tr><th scope='row' class='mono'>${escapeHTML(row.label)}</th><td class='bar-cell'><span class='bar ${escapeHTML(row.severity || '')}' data-share='${row.count/largest}'></span></td><td class='mono count'>${number(row.count)}</td></tr>`).join('')}</tbody></table></section>`;
+}
+function timelineHTML(items) {
+  const s = summary;
+  const lanes = SEVERITIES.filter(severity => items.some(alert => alert.severity === severity));
+  const open = s.statuses.New + s.statuses.Investigating;
+  const partial = items.length < open ? `markers: first ${items.length} of ${number(open)} alerts by severity; ` : '';
+  return `<section class='ov-panel'><div class='ov-title'><h2>Login events and open alerts</h2><span class='tl-legend'>${partial}${s.bucket_seconds/60}-minute buckets, UTC<i class='success'></i>Successful ${number(s.successful_logins)}<i class='failure'></i>Failed ${number(s.failed_logins)}</span></div>
+    <div class='timeline' id='timeline'>${lanes.map(severity => `<div class='tl-lane' data-lane='${severity}'><span>${capital(severity)}</span></div>`).join('')}
+    <div class='tl-plot'><canvas id='timeline-chart' role='img' aria-label='Successful and failed logins per time bucket'></canvas></div>
+    <div class='tl-guide' hidden></div><div class='tl-tip' hidden></div><div class='tl-menu' hidden></div></div></section>`;
+}
+// Charts read the same CSS variables as the page, so a colour has one definition.
 const cssColor = name => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
-function chartSetup() {
-  const Chart = window.Chart;
-  Chart.defaults.color = cssColor('muted'); Chart.defaults.font.family = 'Inter, Segoe UI, Arial, sans-serif'; Chart.defaults.font.size = 11;
-  const shared = {responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#0b1524',titleColor:'#edf4fb',bodyColor:'#a8b8cc',borderColor:'#314760',borderWidth:1,padding:10}}};
-  const cartesian = {x:{grid:{color:'#2a3d5660',drawTicks:false},border:{display:false},ticks:{maxTicksLimit:9,maxRotation:0,padding:9}},y:{beginAtZero:true,border:{display:false},grid:{color:'#2a3d5660',drawTicks:false},ticks:{maxTicksLimit:5,padding:8,precision:0}}};
-  const add = (id, config) => charts.push(new Chart(document.getElementById(id), config));
-  const rows = summary.events_over_time;
-  add('timeline-chart',{type:'line',data:{labels:rows.map(row => new Date(row.timestamp).toLocaleString('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hour12:false})),datasets:[{label:'Success',data:rows.map(row=>row.success),borderColor:cssColor('success'),backgroundColor:`${cssColor('success')}26`,fill:true,tension:.32,borderWidth:2,pointRadius:0,pointHoverRadius:4},{label:'Failure',data:rows.map(row=>row.failure),borderColor:cssColor('failure'),backgroundColor:`${cssColor('failure')}26`,fill:true,tension:.32,borderWidth:2,pointRadius:0,pointHoverRadius:4}]},options:{...shared,scales:cartesian,interaction:{mode:'index',intersect:false}}});
-  const doughnut = (id,labels,values,colors) => add(id,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:colors,borderWidth:0,spacing:4,borderRadius:2}]},options:{...shared,cutout:'80%'}});
-  doughnut('severity-chart',['Critical','High','Medium','Low'],Object.values(summary.severity),['critical','high','medium','low'].map(cssColor));
-  doughnut('auth-chart',['Success','Failure'],[summary.successful_logins,summary.failed_logins],['success','failure'].map(cssColor));
-  const horizontal = (id, rows, color) => add(id,{type:'bar',data:{labels:rows.map(row=>row.label),datasets:[{label:'Events',data:rows.map(row=>row.count),backgroundColor:color,borderRadius:3,barThickness:12}]},options:{...shared,indexAxis:'y',scales:{x:{...cartesian.x,beginAtZero:true,ticks:{maxTicksLimit:5,precision:0}},y:{border:{display:false},grid:{display:false},ticks:{color:'#93a9c5',font:{family:'Consolas, monospace',size:11}}}}}});
-  horizontal('sources-chart',summary.top_sources,cssColor('volume'));
-  horizontal('accounts-chart',summary.targeted_accounts,cssColor('failure'));
+function overviewSetup(items) {
+  // The page's security policy blocks inline style attributes, so sizes are set from script.
+  for (const bar of document.querySelectorAll('.top-list .bar')) bar.style.width = `${bar.dataset.share*100}%`;
+  const Chart = window.Chart, rows = summary.events_over_time, step = summary.bucket_seconds;
+  const manyDays = spansDays();
+  const label = (time, full = false) => (manyDays || full ? utcStamp(time).slice(5,16) : utcStamp(time).slice(11,16));
+  // Label whole hours only, and skip hours when there is no room for every label.
+  const tickEvery = width => {
+    const perHour = Math.max(1,Math.round(3600/step)), needed = (manyDays ? 92 : 52)/(width/rows.length);
+    return [1,2,3,4,6,12,24,48,72,168].map(hours => hours*perHour).find(count => count >= needed) || rows.length;
+  };
+  const series = (name,key,color) => ({label:name,data:rows.map(row => row[key]),backgroundColor:cssColor(color),stack:'logins',categoryPercentage:1,barPercentage:.86});
+  charts.push(new Chart(document.getElementById('timeline-chart'),{
+    type:'bar',
+    data:{labels:rows.map(row => row.timestamp),datasets:[series('Successful','success','chart-success'),series('Failed','failure','chart-failure')]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+      layout:{padding:{right:14}},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#202328',titleColor:'#eceef0',bodyColor:'#d5d8dc',borderColor:'#4a4e55',borderWidth:1,cornerRadius:2,padding:9,boxPadding:4,
+        callbacks:{title:points => { const start = Date.parse(points[0].label); return `${label(start,true)} to ${label(start+step*1000)} UTC`; }}}},
+      scales:{
+        x:{stacked:true,border:{color:'#4a4e55'},grid:{color:'#1d2024',drawTicks:false,offset:false},ticks:{autoSkip:false,maxRotation:0,color:'#9aa0a8',font:{size:11},padding:6,
+          callback(value,index) { return index % tickEvery(this.width || 1) ? undefined : label(rows[index].timestamp); }}},
+        y:{stacked:true,beginAtZero:true,afterFit:scale => { scale.width = 62; },border:{display:false},grid:{color:'#23262b',drawTicks:false},ticks:{maxTicksLimit:4,precision:0,padding:8,color:'#9aa0a8',font:{size:11}}},
+      }},
+    // Runs after every resize, so markers always line up with the bars.
+    plugins:[{id:'alert-markers',afterLayout:chart => placeMarkers(chart,items)}],
+  }));
+  timelineEvents(items);
 }
+function placeMarkers(chart, items) {
+  const {left,right} = chart.chartArea, width = right-left, root = document.getElementById('timeline');
+  if (!root || width <= 0 || root.dataset.width === String(width)) return;
+  root.dataset.width = width; closeTimelinePopups();
+  const start = Date.parse(summary.events_over_time[0].timestamp), span = summary.events_over_time.length*summary.bucket_seconds*1000;
+  for (const lane of root.querySelectorAll('[data-lane]')) {
+    lane.querySelectorAll('.tl-marker').forEach(marker => marker.remove());
+    const severity = lane.dataset.lane, groups = [];
+    for (const alert of items.filter(item => item.severity === severity).sort((a,b) => Date.parse(a.last_seen)-Date.parse(b.last_seen))) {
+      const x = left+(Date.parse(alert.last_seen)-start)/span*width, last = groups.at(-1);
+      // Alerts too close to draw side by side share one numbered marker.
+      if (last && x-last.x < 17) last.alerts.push(alert); else groups.push({x,alerts:[alert]});
+    }
+    for (const {x,alerts} of groups) {
+      const single = alerts.length === 1, first = alerts[0];
+      const marker = document.createElement(single ? 'a' : 'button');
+      marker.className = `tl-marker ${severity}`; marker.dataset.alerts = alerts.map(alert => alert.id).join(',');
+      marker.style.left = `${Math.min(x,right-8)}px`;
+      if (single) { marker.href = `/alerts/${first.id}`; marker.dataset.alertId = first.id; }
+      else { marker.textContent = alerts.length; marker.setAttribute('aria-haspopup','true'); marker.setAttribute('aria-expanded','false'); }
+      marker.setAttribute('aria-label',single ? `${capital(severity)} ${first.display_id}, ${first.rule_name}, ${utcClock(first.last_seen)} UTC. Open case` : `${alerts.length} ${severity} alerts from ${utcClock(first.last_seen)} UTC. List alerts`);
+      lane.append(marker);
+    }
+  }
+}
+function closeTimelinePopups() {
+  const root = document.getElementById('timeline'); if (!root) return;
+  for (const part of root.querySelectorAll('.tl-tip,.tl-menu,.tl-guide')) part.hidden = true;
+  root.querySelectorAll('[aria-expanded="true"]').forEach(marker => marker.setAttribute('aria-expanded','false'));
+  document.querySelectorAll('.queue tr.linked').forEach(row => row.classList.remove('linked'));
+}
+function timelineEvents(items) {
+  const root = document.getElementById('timeline'), tip = root.querySelector('.tl-tip'), menu = root.querySelector('.tl-menu'), guide = root.querySelector('.tl-guide');
+  const alertsOf = marker => marker.dataset.alerts.split(',').map(id => items.find(alert => alert.id === Number(id)));
+  const place = (box, marker) => {
+    const x = marker.offsetLeft, plotTop = root.querySelector('.tl-plot').offsetTop;
+    box.hidden = false; box.style.top = `${plotTop+2}px`;
+    const before = x-box.offsetWidth-14, after = x+14;
+    box.style.left = `${before >= 4 ? before : Math.max(4,Math.min(after,root.clientWidth-box.offsetWidth-4))}px`;
+  };
+  const show = marker => {
+    if (!menu.hidden) return;
+    closeTimelinePopups();
+    const alerts = alertsOf(marker), first = alerts[0], severity = first.severity;
+    tip.innerHTML = alerts.length === 1
+      ? `<p><strong class='${severity}'>${capital(severity)}</strong> <span class='mono'>${escapeHTML(first.display_id)}</span></p><p>${escapeHTML(first.rule_name)}</p><p class='mono'>${escapeHTML(first.username)} from ${escapeHTML(first.source_ip)}</p><p class='mono dim'>${utcClock(first.last_seen)} UTC, ${first.evidence_count} ${first.evidence_count === 1 ? 'event' : 'events'}</p><p class='action'>Click to open case</p>`
+      : `<p><strong class='${severity}'>${alerts.length} ${capital(severity)}</strong> alerts</p><p class='mono dim'>${utcClock(first.last_seen)} to ${utcClock(alerts.at(-1).last_seen)} UTC</p><p class='action'>Click to list alerts</p>`;
+    place(tip,marker);
+    guide.hidden = false; guide.style.left = `${marker.offsetLeft}px`; guide.style.top = `${marker.parentElement.offsetTop+marker.parentElement.offsetHeight/2+8}px`;
+    const linked = alerts.map(alert => document.querySelector(`.queue [data-row='${alert.id}']`)).filter(Boolean).sort((a,b) => a.rowIndex-b.rowIndex);
+    linked.forEach(row => row.classList.add('linked'));
+    // Bring the first linked row into view inside the queue without moving the page.
+    const box = document.getElementById('queue-scroll'), row = linked[0], header = box.querySelector('thead').offsetHeight;
+    if (row && (row.offsetTop-header < box.scrollTop || row.offsetTop+row.offsetHeight > box.scrollTop+box.clientHeight)) box.scrollTop = row.offsetTop-header;
+  };
+  const markerOf = event => event.target.closest('.tl-marker');
+  root.addEventListener('mouseover',event => { const marker = markerOf(event); if (marker) show(marker); });
+  root.addEventListener('mouseout',event => { if (markerOf(event) && menu.hidden) closeTimelinePopups(); });
+  root.addEventListener('focusin',event => { const marker = markerOf(event); if (marker) show(marker); });
+  root.addEventListener('focusout',event => { if (!root.contains(event.relatedTarget) || markerOf(event) && menu.hidden) closeTimelinePopups(); });
+  root.addEventListener('click',event => {
+    const marker = markerOf(event); if (!marker || marker.dataset.alertId) return;
+    const reopen = menu.hidden || menu.dataset.alerts !== marker.dataset.alerts; closeTimelinePopups(); if (!reopen) return;
+    menu.dataset.alerts = marker.dataset.alerts;
+    menu.innerHTML = alertsOf(marker).map(alert => `<a href='/alerts/${alert.id}' data-alert-id='${alert.id}'><span class='mono'>${utcClock(alert.last_seen)}</span><span class='mono'>${escapeHTML(alert.display_id)}</span><span>${escapeHTML(alert.rule_name)}</span></a>`).join('');
+    place(menu,marker); marker.setAttribute('aria-expanded','true');
+  });
+}
+document.addEventListener('click',event => { if (!event.target.closest('.tl-marker,.tl-menu')) closeTimelinePopups(); });
+document.addEventListener('keydown',event => {
+  if (event.key !== 'Escape') return;
+  const opened = document.querySelector('.tl-marker[aria-expanded="true"]'); closeTimelinePopups(); opened?.focus({preventScroll:true});
+});
 function alertFilterForm() {
   const f = alertFilters;
   const localInput = value => { if (!value) return ''; const date = new Date(value); return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16); };
@@ -174,7 +281,8 @@ async function render() {
   const detailMatch = location.pathname.match(/^\/alerts\/(\d+)$/);
   const view = detailMatch ? 'detail' : (location.hash.slice(1) || 'overview');
   const title = {overview:'Overview',alerts:'Alert queue',events:'Event explorer',rules:'Detection rules',reports:'Reports & exports',detail:'Alert investigation'}[view] || 'Overview';
-  document.getElementById('breadcrumb-view').textContent = title;
+  document.title = `${title} | SOC Security Operations Dashboard`;
+  document.body.dataset.view = ['alerts','events','rules','reports','detail'].includes(view) ? view : 'overview';
   document.querySelectorAll('nav a').forEach(link=>link.classList.toggle('active',link.dataset.view === (view === 'detail' ? 'alerts' : view)));
   try {
     const [newMeta, newSummary] = await Promise.all([api('/api/meta'),api('/api/dashboard')]);
@@ -184,14 +292,14 @@ async function render() {
     else if (view === 'events') data = await api(`/api/events?${queryString({q:eventQuery,event_type:eventType,limit:pageSize,offset:eventOffset})}`);
     else if (!['rules','reports'].includes(view)) {
       const priority = await api('/api/alerts?limit=100');
-      data = {items:priority.items.filter(alert=>alert.status !== 'Closed').slice(0,5)};
+      data = {items:priority.items.filter(alert=>alert.status !== 'Closed')};
     }
     if (revision !== renderRevision) return;
     meta = newMeta; summary = newSummary; connect(true);
     document.getElementById('nav-alert-count').textContent = summary.statuses.New + summary.statuses.Investigating;
     destroyCharts();
     main.innerHTML = view === 'detail' ? caseHTML(data) : view === 'alerts' ? alertsHTML(data) : view === 'events' ? eventsHTML(data) : view === 'rules' ? rulesHTML() : view === 'reports' ? reportsHTML() : overviewHTML(data);
-    if (!['alerts','events','detail','rules','reports'].includes(view) && summary.total_events) chartSetup();
+    if (!['alerts','events','detail','rules','reports'].includes(view) && summary.total_events) overviewSetup(data.items);
     main.dataset.ready = view;
   } catch (error) {
     if (revision !== renderRevision) return;
@@ -216,7 +324,7 @@ async function importEvents(options, endpoint) {
   } catch (error) { document.getElementById('import-error').textContent = error.message; }
   finally { importBusy(false); }
 }
-document.getElementById('sidebar-import').addEventListener('click',showImport);
+document.getElementById('open-import').addEventListener('click',showImport);
 document.getElementById('close-import').addEventListener('click',()=>document.getElementById('import-dialog').close());
 document.getElementById('load-demo').addEventListener('click',()=>importEvents({method:'POST'},'/api/demo'));
 document.getElementById('import-form').addEventListener('submit',event=>{
