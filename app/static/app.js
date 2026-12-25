@@ -242,6 +242,48 @@ function eventsHTML(results) {
     + `<form id='event-filters' class='panel filters events'><div class='field'><label for='event-q'>IP, account, host, service or event ID</label><input id='event-q' name='q' placeholder='Search' value='${escapeHTML(eventQuery)}'></div><div class='field'><label for='event-type'>Result</label><select id='event-type' name='event_type'><option value=''>All results</option><option value='authentication_success'${selected(eventType,'authentication_success')}>Success</option><option value='authentication_failure'${selected(eventType,'authentication_failure')}>Failure</option></select></div><div class='filter-actions'><button class='button primary' type='submit'>Search events</button><button type='button' class='button' id='reset-events'>Reset</button></div></form>`
     + `<section class='panel'>${eventTable(results.items,'Events')}${pagination(results.total,eventOffset,'events')}</section>`;
 }
+// Case evidence on a time axis: one lane per login result, one mark per event.
+const duration = seconds => seconds < 60 ? `${seconds} s` : `${Math.floor(seconds/60)} min${seconds % 60 ? ` ${seconds % 60} s` : ''}`;
+const evidenceSummary = alert => alert.evidence.length === 1 ? '1 event' : `${plural(alert.evidence.length,'event')} in ${duration(Math.round((Date.parse(alert.last_seen)-Date.parse(alert.first_seen))/1000))}, oldest first`;
+const evidenceLanes = alert => [['Failed','authentication_failure'],['Successful','authentication_success']]
+  .map(([name,type]) => ({name,type,rows:alert.evidence.flatMap((event,index) => event.event_type === type ? [index] : [])})).filter(lane => lane.rows.length);
+function evidenceTimelineHTML(alert) {
+  if (alert.first_seen === alert.last_seen) return '';           // a single moment has no timeline
+  const lanes = evidenceLanes(alert);
+  const label = `Evidence over time: ${lanes.map(lane => `${lane.rows.length} ${lane.name.toLowerCase()}`).join(', ')}. The table below lists every event.`;
+  return `<div class='evidence-timeline' id='evidence-timeline' role='img' aria-label='${label}'>${lanes.map(lane => `<div class='ev-lane'><span>${lane.name}</span><div class='ev-track' data-type='${lane.type}'></div></div>`).join('')}<div class='ev-lane ev-axis'><span></span><div class='ev-track'></div></div></div>`;
+}
+function caseSetup(alert) {
+  const root = document.getElementById('evidence-timeline'); if (!root) return;
+  const start = Date.parse(alert.first_seen), span = Date.parse(alert.last_seen)-start;
+  const share = time => (time-start)/span;
+  // Positions are percentages, so the marks stay correct when the window is resized.
+  const add = (track, className, position) => {
+    const mark = document.createElement('i'); mark.className = className; mark.style.left = `${position*100}%`; track.append(mark); return mark;
+  };
+  const step = [1,2,5,10,15,30,60,120,300,600,900,1800,3600].find(seconds => span/1000/seconds <= 4) || Math.ceil(span/4000);
+  for (let time = Math.ceil(start/1000/step)*step*1000; time <= start+span; time += step*1000)
+    add(root.querySelector('.ev-axis .ev-track'),'ev-time',share(time)).textContent = utcStamp(time).slice(11,step < 60 ? 19 : 16);
+  const rows = document.querySelectorAll('.evidence tbody tr'), readout = document.getElementById('evidence-readout'), marks = [];
+  for (const lane of evidenceLanes(alert)) for (const index of lane.rows)
+    marks[index] = add(root.querySelector(`[data-type='${lane.type}']`),'ev-mark',share(Date.parse(alert.evidence[index].timestamp)));
+  const link = indexes => {
+    marks.forEach((mark,index) => mark.classList.toggle('linked',indexes.includes(index)));
+    rows.forEach((row,index) => row.classList.toggle('linked',indexes.includes(index)));
+    const event = alert.evidence[indexes[0]];
+    readout.textContent = !event ? evidenceSummary(alert) : `${utcStamp(event.timestamp).slice(11)} UTC, ${indexes.length > 1 ? `${indexes.length} events` : `${event.username} from ${event.source_ip}`}`;
+  };
+  // Marks are thin, so the pointer selects the nearest one in its lane.
+  root.addEventListener('mousemove',event => {
+    const track = event.target.closest('.ev-lane')?.querySelector('.ev-track[data-type]'); if (!track) return link([]);
+    const box = track.getBoundingClientRect(), pointer = start+(event.clientX-box.left)/box.width*span;
+    const lane = alert.evidence.map((item,index) => ({index,time:Date.parse(item.timestamp),type:item.event_type})).filter(item => item.type === track.dataset.type);
+    const nearest = lane.reduce((best,item) => Math.abs(item.time-pointer) < Math.abs(best.time-pointer) ? item : best);
+    link(lane.filter(item => item.time === nearest.time).map(item => item.index));
+  });
+  root.addEventListener('mouseleave',() => link([]));
+  rows.forEach((row,index) => { row.addEventListener('mouseenter',() => link([index])); row.addEventListener('mouseleave',() => link([])); });
+}
 function caseHTML(alert) {
   const mono = value => `<span class='mono'>${escapeHTML(value)}</span>`;
   const facts = [
@@ -253,7 +295,7 @@ function caseHTML(alert) {
     <div class='case-layout'><div>
       <section class='panel'><div class='panel-title'><h2>Why it fired</h2></div><div class='panel-body'><p>${escapeHTML(alert.explanation)}</p><p class='note'>${escapeHTML(alert.mitre_attack_note || '')}</p><div><h3>Next step</h3><p>${escapeHTML(alert.recommendation)}</p></div></div>
         <details><summary>Rule settings used for this alert</summary><pre>${escapeHTML(JSON.stringify(alert.rule_parameters,null,2))}</pre><p>Settings SHA-256: ${mono(alert.config_hash)}</p></details></section>
-      <section class='panel evidence'><div class='panel-title'><h2>Evidence</h2><span>${plural(alert.evidence_count,'event')}, oldest first</span></div>${eventTable(alert.evidence,'Evidence')}<p class='table-footer'>If an alert covers several accounts or sources, the summary above shows the last one.</p></section>
+      <section class='panel evidence'><div class='panel-title'><h2>Evidence</h2><span id='evidence-readout'>${evidenceSummary(alert)}</span></div>${evidenceTimelineHTML(alert)}${eventTable(alert.evidence,'Evidence')}<p class='table-footer'>If an alert covers several accounts or sources, the summary above shows the last one.</p></section>
     </div><div>
       <section class='panel'><div class='panel-title'><h2>Investigation</h2><span>revision ${alert.version}</span></div><form class='case-form' id='case-form' data-id='${alert.id}' data-version='${alert.version}'><div class='field'><label for='case-status'>Status</label><select id='case-status' name='status'>${['New','Investigating','Closed'].map(value => `<option${selected(alert.status,value)}>${value}</option>`).join('')}</select></div><div class='field'><label for='case-note'>Add a note</label><textarea id='case-note' name='note' maxlength='2000' placeholder='What you checked, what you concluded, what comes next'></textarea></div><p class='inline-error' id='case-error' role='alert'></p><div class='filter-actions'><button class='button primary' id='save-case' type='submit'>Save investigation</button><button type='button' class='button' id='reload-case'>Reload case</button></div></form></section>
       <section class='panel'><div class='panel-title'><h2>Activity</h2><span>${plural(alert.activity.length,'entry').replace('entrys','entries')}</span></div><div class='activity-list'>${alert.activity.map(activity => `<div class='activity-item ${activity.kind === 'note' ? 'note-entry' : ''}'><span class='note'>${mono(utcStamp(activity.timestamp))} UTC, ${escapeHTML(activity.analyst)}</span><p>${escapeHTML(activity.content)}</p></div>`).join('')}</div></section>
@@ -297,6 +339,7 @@ async function render() {
     destroyCharts();
     main.innerHTML = view === 'detail' ? caseHTML(data) : view === 'alerts' ? alertsHTML(data) : view === 'events' ? eventsHTML(data) : view === 'rules' ? rulesHTML() : view === 'reports' ? reportsHTML() : overviewHTML(data);
     if (!['alerts','events','detail','rules','reports'].includes(view) && summary.total_events) overviewSetup(data.items);
+    if (view === 'detail') caseSetup(data);
     main.dataset.ready = view;
   } catch (error) {
     if (revision !== renderRevision) return;

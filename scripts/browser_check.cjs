@@ -112,6 +112,14 @@ async function main() {
   await screenshot(page,'alert-queue.png');
   await page.locator('td a.link').first().click(); await waitForView(page,'detail');
   check('Investigation exposes full evidence',await page.locator('.evidence tbody tr').count() === 6);
+  check('Evidence timeline shows every event in time order',await page.evaluate(()=>{
+    const lane = type=>[...document.querySelectorAll(`[data-type='authentication_${type}'] .ev-mark`)].map(mark=>parseFloat(mark.style.left));
+    const failed = lane('failure'), success = lane('success');
+    return failed.length === 5 && success.length === 1 && failed[0] === 0 && success[0] === 100 && failed.every((value,i)=>!i || value > failed[i-1]);
+  }));
+  await page.locator("[data-type='authentication_success']").hover();
+  check('Timeline marks highlight their evidence row',await page.locator('.evidence tr.linked').count() === 1 && await page.locator('.evidence tbody tr').last().evaluate(row=>row.classList.contains('linked')));
+  await page.mouse.move(0,0);
   await page.locator('#case-status').selectOption('Investigating');
   const note = 'Synthetic triage: reviewed the five failures and subsequent success. MFA and session ownership need validation; no compromise conclusion yet.';
   await page.locator('#case-note').fill(note);
